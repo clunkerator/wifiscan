@@ -185,8 +185,10 @@ function drawChart(){
   $('legend').innerHTML=Object.values(aps).map(a=>`<span><span class="sw" style="background:${a.color}"></span>${a.name}</span>`).join('');
 }
 function drawSeries(cv,series,mini){
-  const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=+cv.getAttribute('height');
-  cv.width=W*dpr; cv.height=H*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,W,H);
+  // keep the CSS size fixed; only the backing store scales with devicePixelRatio
+  if(!cv.dataset.h) cv.dataset.h=cv.getAttribute('height');
+  const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=+cv.dataset.h;
+  cv.style.height=H+'px'; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); const g=cv.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,W,H);
   const lo=-95,hi=-30,L=mini?0:30, y=v=>(hi-v)/(hi-lo)*(H-6)+3, x=i=>L+i/(HIST-1)*(W-L-2);
   g.font='10px system-ui'; g.lineWidth=1;
   for(const [v,c] of [[GOOD,'#2ecc7155'],[OK,'#e74c3c55']]){g.strokeStyle=c;g.setLineDash([4,4]);g.beginPath();g.moveTo(L,y(v));g.lineTo(W,y(v));g.stroke();}
