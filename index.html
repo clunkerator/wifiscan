@@ -37,7 +37,7 @@
 </head>
 <body>
 <header>
-  <h1>WiFiScan C5</h1>
+  <h1>WiFiScan C5 <span style="font-size:11px;color:#8a91a0">v3</span></h1>
   <button id="btnConn">Connect</button>
   <button id="btnSound">🔇</button>
 </header>
@@ -55,11 +55,11 @@
   <div class="meta" id="fMeta">Tap a row to focus</div>
   <div style="display:flex;align-items:center"><span class="big" id="fRssi">--</span>
     <span class="dim">&nbsp;dBm</span><span class="arrow" id="fArrow"></span></div>
-  <canvas id="spark" height="60"></canvas>
+  <div style="height:60px;position:relative"><canvas id="spark" height="60" style="position:absolute;inset:0;height:60px;width:100%"></canvas></div>
 </div>
 
 <div class="card">
-  <canvas id="chart" height="190"></canvas>
+  <div style="height:190px;position:relative"><canvas id="chart" height="190" style="position:absolute;inset:0;height:190px;width:100%"></canvas></div>
   <div id="legend" style="margin-top:6px"></div>
 </div>
 
