@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>WiFiScan C5</title>
+<style>
+  :root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--txt:#e7e9ee;--dim:#8a91a0;
+        --good:#2ecc71;--ok:#f5a623;--bad:#e74c3c;--acc:#4da3ff}
+  *{box-sizing:border-box}
+  body{margin:0;font:15px -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--txt);
+       padding:env(safe-area-inset-top) 10px 20px}
+  header{display:flex;gap:8px;align-items:center;padding:10px 0;flex-wrap:wrap}
+  h1{font-size:17px;margin:0;flex:1}
+  button{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:9px;
+         padding:8px 12px;font-size:14px}
+  button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .seg{display:flex}.seg button{border-radius:0}.seg button:first-child{border-radius:9px 0 0 9px}
+  .seg button:last-child{border-radius:0 9px 9px 0}
+  #status{font-size:12px;color:var(--dim)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+  #focus .name{font-size:18px;font-weight:600}
+  #focus .meta{color:var(--dim);font-size:13px}
+  #focus .big{font-size:54px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+  #focus .arrow{font-size:38px;margin-left:10px}
+  canvas{width:100%;display:block}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+  th{color:var(--dim);font-weight:500;font-size:12px}
+  tr.sel{background:#22324a}
+  .bar{height:8px;border-radius:4px;background:var(--line);min-width:60px}
+  .bar i{display:block;height:100%;border-radius:4px}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+  .dim{color:var(--dim)} .r{text-align:right}
+  #legend span{margin-right:12px;font-size:12px;white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>WiFiScan C5</h1>
+  <button id="btnConn">Connect</button>
+  <button id="btnSound">🔇</button>
+</header>
+<div id="status">Not connected. Use Bluefy on iPhone, or Chrome/Edge on a Mac.</div>
+
+<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+  <div class="seg" id="bandSeg">
+    <button data-c="0" class="on">Both</button><button data-c="2">2.4</button><button data-c="5">5</button>
+  </div>
+  <button id="btnAll">Mine only</button>
+</div>
+
+<div class="card" id="focus">
+  <div class="name" id="fName">—</div>
+  <div class="meta" id="fMeta">Tap a row to focus</div>
+  <div style="display:flex;align-items:center"><span class="big" id="fRssi">--</span>
+    <span class="dim">&nbsp;dBm</span><span class="arrow" id="fArrow"></span></div>
+  <canvas id="spark" height="60"></canvas>
+</div>
+
+<div class="card">
+  <canvas id="chart" height="190"></canvas>
+  <div id="legend" style="margin-top:6px"></div>
+</div>
+
+<div class="card" style="padding:4px 8px">
+  <table><thead><tr><th>AP</th><th>2.4 GHz</th><th>5 GHz</th><th style="width:28%"></th></tr></thead>
+  <tbody id="rows"></tbody></table>
+</div>
+<div class="card" id="otherCard" style="padding:4px 8px;display:none">
+  <table><thead><tr><th>Unmapped / other</th><th>Band</th><th>Ch</th><th class="r">dBm</th></tr></thead>
+  <tbody id="other"></tbody></table>
+</div>
+
+<script>
+const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',
+      TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const GOOD=-65, OK=-75, HIST=120;
+const COLORS=['#4da3ff','#2ecc71','#f5a623','#e056fd','#00d2d3','#ff6b6b','#c8d6e5','#feca57'];
+let lastJ=0, rxChar=null, dev=null, buf='', scan=null, aps={}, focus=null, showAll=false;
+const $=id=>document.getElementById(id);
+const col=r=>r>GOOD?'var(--good)':r>OK?'var(--ok)':'var(--bad)';
+const colHex=r=>r>GOOD?'#2ecc71':r>OK?'#f5a623':'#e74c3c';
+
+// ---------- BLE ----------
+$('btnConn').onclick=async()=>{
+  if(dev&&dev.gatt.connected){dev.gatt.disconnect();return;}   // tap again = disconnect
+  if(!navigator.bluetooth){status('This browser has no Web Bluetooth. Use Bluefy (iOS) or Chrome (Mac).');return;}
+  try{
+    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'WiFiScan'}],optionalServices:[NUS]});
+    dev.addEventListener('gattserverdisconnected',()=>{status('Disconnected');rxChar=null;
+      $('btnConn').textContent='Connect';$('btnConn').classList.remove('on');});
+    status('Connecting…');
+    const srv=await dev.gatt.connect(), svc=await srv.getPrimaryService(NUS);
+    rxChar=await svc.getCharacteristic(RX);
+    const tx=await svc.getCharacteristic(TX);
+    await tx.startNotifications();
+    tx.addEventListener('characteristicvaluechanged',e=>onData(new TextDecoder().decode(e.target.value)));
+    $('btnConn').textContent='Disconnect';$('btnConn').classList.add('on');
+    status('Connected to '+dev.name+' — waiting for first scan…');
+    await send('j'); await send('0');
+  }catch(err){status('Error: '+err.message);}
+};
+let wq=Promise.resolve();            // serialize GATT writes (concurrent writes throw)
+function send(c){ if(!rxChar) return wq;
+  wq=wq.then(()=>rxChar.writeValue(new TextEncoder().encode(c))).catch(e=>console.warn(e)); return wq; }
+function status(t){$('status').textContent=t;}
+
+$('bandSeg').onclick=e=>{const c=e.target.dataset.c; if(!c)return;
+  [...$('bandSeg').children].forEach(b=>b.classList.toggle('on',b===e.target)); send(c);};
+$('btnAll').onclick=()=>{showAll=!showAll;$('btnAll').textContent=showAll?'All networks':'Mine only';
+  $('btnAll').classList.toggle('on',showAll);send('a');};
+
+// ---------- parse ----------
+function onData(chunk){
+  buf+=chunk; let i;
+  while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(line)parse(line);}
+}
+function parse(line){
+  const f=line.split(',');
+  if(f[0]==='S'){scan={band:f[1],rows:[]};return;}
+  if(f[0]==='R'&&scan){scan.rows.push({label:f[1],ssid:f[2],bssid:f[3],band:f[4],ch:+f[5],rssi:+f[6],known:+f[7]});return;}
+  if(f[0]==='E'&&scan){ingest(scan);scan=null;return;}
+  // help/list text means the board isn't in data mode yet -> ask again (rate-limited)
+  if(Date.now()-lastJ>3000){lastJ=Date.now();send('j');}
+}
+
+// ---------- model ----------
+function ingest(s){
+  const now=Date.now(), seen={};
+  for(const r of s.rows){
+    if(r.known!==1) continue;
+    const a=seen[r.label]||(seen[r.label]={b2:null,b5:null});
+    const k=r.band==='5'?'b5':'b2';
+    if(!a[k]||r.rssi>a[k].rssi) a[k]={rssi:r.rssi,ch:r.ch,ssid:r.ssid};
+  }
+  for(const name of Object.keys(seen)) if(!aps[name]) aps[name]={name,color:COLORS[Object.keys(aps).length%COLORS.length],hist:[]};
+  for(const a of Object.values(aps)){
+    const sv=seen[a.name]; a.b2=sv?sv.b2:null; a.b5=sv?sv.b5:null;
+    const best=Math.max(a.b2?a.b2.rssi:-127,a.b5?a.b5.rssi:-127);
+    a.best=best>-127?best:null;
+    a.hist.push({t:now,v:a.best}); if(a.hist.length>HIST)a.hist.shift();
+    const v=a.hist.filter(h=>h.v!==null).map(h=>h.v);
+    a.emaS=avg(v.slice(-2)); a.emaL=avg(v.slice(-6));
+  }
+  if(!focus){const s2=Object.values(aps).filter(a=>a.best!==null).sort((x,y)=>y.best-x.best)[0]; if(s2)focus=s2.name;}
+  renderTable(s); renderOther(s); renderFocus(); drawChart();
+  status(`Connected · band ${s.band} · ${s.rows.length} BSSIDs · ${new Date().toLocaleTimeString()}`);
+}
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+
+// ---------- render ----------
+function cell(b){return b?`<span style="color:${col(b.rssi)}">${b.rssi}</span> <span class="dim">ch${b.ch}</span>`:'<span class="dim">–</span>';}
+function renderTable(){
+  const list=Object.values(aps).sort((x,y)=>(y.best??-200)-(x.best??-200));
+  $('rows').innerHTML=list.map(a=>{
+    const pct=a.best===null?0:Math.max(0,Math.min(100,(a.best+95)*2));
+    return `<tr data-n="${a.name}" class="${a.name===focus?'sel':''}">
+      <td><span class="sw" style="background:${a.color}"></span>${a.name}</td>
+      <td>${cell(a.b2)}</td><td>${cell(a.b5)}</td>
+      <td><div class="bar"><i style="width:${pct}%;background:${a.best===null?'transparent':colHex(a.best)}"></i></div></td></tr>`;
+  }).join('');
+  [...$('rows').children].forEach(tr=>tr.onclick=()=>{focus=tr.dataset.n;renderTable();renderFocus();});
+}
+function renderOther(s){
+  const o=s.rows.filter(r=>r.known!==1).sort((a,b)=>b.rssi-a.rssi);
+  $('otherCard').style.display=o.length?'':'none';
+  $('other').innerHTML=o.map(r=>`<tr><td>${r.known===0?'<b>?</b> ':''}${r.ssid||'&lt;hidden&gt;'}<br><span class="dim" style="font-size:12px">${r.bssid}</span></td>
+    <td>${r.band==='5'?'5':'2.4'}</td><td>${r.ch}</td><td class="r" style="color:${col(r.rssi)}">${r.rssi}</td></tr>`).join('');
+}
+function renderFocus(){
+  const a=aps[focus]; if(!a)return;
+  $('fName').innerHTML=`<span class="sw" style="background:${a.color}"></span>${a.name}`;
+  const parts=[]; if(a.b2)parts.push(`2.4 ch${a.b2.ch}: ${a.b2.rssi}`); if(a.b5)parts.push(`5 ch${a.b5.ch}: ${a.b5.rssi}`);
+  $('fMeta').textContent=parts.join('  ·  ')||'not seen this scan';
+  $('fRssi').textContent=a.best??'--'; $('fRssi').style.color=a.best===null?'var(--dim)':col(a.best);
+  let arr='→'; if(a.emaS!==null&&a.emaL!==null){const d=a.emaS-a.emaL; arr=d>2?'↑':d<-2?'↓':'→';}
+  $('fArrow').textContent=a.best===null?'':arr;
+  $('fArrow').style.color=arr==='↑'?'var(--good)':arr==='↓'?'var(--bad)':'var(--dim)';
+  drawSeries($('spark'),[a],true);
+  beepRate(a.best);
+}
+function drawChart(){
+  drawSeries($('chart'),Object.values(aps),false);
+  $('legend').innerHTML=Object.values(aps).map(a=>`<span><span class="sw" style="background:${a.color}"></span>${a.name}</span>`).join('');
+}
+function drawSeries(cv,series,mini){
+  const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=+cv.getAttribute('height');
+  cv.width=W*dpr; cv.height=H*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,W,H);
+  const lo=-95,hi=-30,L=mini?0:30, y=v=>(hi-v)/(hi-lo)*(H-6)+3, x=i=>L+i/(HIST-1)*(W-L-2);
+  g.font='10px system-ui'; g.lineWidth=1;
+  for(const [v,c] of [[GOOD,'#2ecc7155'],[OK,'#e74c3c55']]){g.strokeStyle=c;g.setLineDash([4,4]);g.beginPath();g.moveTo(L,y(v));g.lineTo(W,y(v));g.stroke();}
+  g.setLineDash([]);
+  if(!mini){g.fillStyle='#8a91a0';for(const v of [-40,-50,-60,-70,-80,-90])g.fillText(v,2,y(v)+3);}
+  for(const a of series){
+    g.strokeStyle=mini?'#4da3ff':a.color; g.lineWidth=mini?2.5:2; g.beginPath(); let pen=false;
+    const off=HIST-a.hist.length;
+    a.hist.forEach((h,i)=>{ if(h.v===null){pen=false;return;} const X=x(i+off),Y=y(h.v);
+      pen?g.lineTo(X,Y):g.moveTo(X,Y); pen=true; });
+    g.stroke();
+  }
+}
+
+// ---------- sound: Geiger-style clicks, faster when stronger ----------
+let actx=null, soundOn=false, clickTimer=null, curGap=1000;
+$('btnSound').onclick=()=>{
+  soundOn=!soundOn; $('btnSound').textContent=soundOn?'🔊':'🔇';
+  if(soundOn){actx=actx||new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); tick();}
+  else clearTimeout(clickTimer);
+};
+function beepRate(r){curGap=r===null?1500:Math.round(1000-(Math.max(-90,Math.min(-40,r))+90)/50*940);}
+function tick(){
+  if(!soundOn)return;
+  const o=actx.createOscillator(), gn=actx.createGain(); o.frequency.value=2500;
+  gn.gain.setValueAtTime(0.25,actx.currentTime); gn.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+0.03);
+  o.connect(gn).connect(actx.destination); o.start(); o.stop(actx.currentTime+0.035);
+  clickTimer=setTimeout(tick,curGap);
+}
+window.addEventListener('resize',()=>{drawChart();renderFocus();});
+</script>
+</body>
+</html>
