@@ -32,14 +32,21 @@
   .bar i{display:block;height:100%;border-radius:4px}
   .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
   .dim{color:var(--dim)} .r{text-align:right}
+  textarea,input,select{width:100%;background:#0f1115;color:var(--txt);border:1px solid var(--line);
+    border-radius:8px;padding:8px;font:13px ui-monospace,Menlo,monospace}
+  textarea{min-height:110px}
+  label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px}
+  .row{display:flex;gap:8px;align-items:center}
+  #cfgMsg{font-size:12px;margin-top:8px;color:var(--dim)}
   #legend span{margin-right:12px;font-size:12px;white-space:nowrap}
 </style>
 </head>
 <body>
 <header>
-  <h1>WiFiScan C5 <span style="font-size:11px;color:#8a91a0">v5</span></h1>
+  <h1>WiFiScan C5 <span style="font-size:11px;color:#8a91a0">v6</span></h1>
   <button id="btnConn">Connect</button>
   <button id="btnSound">🔇</button>
+  <button id="btnCfg">⚙</button>
 </header>
 <div id="status">Not connected. Use Bluefy on iPhone, or Chrome/Edge on a Mac.</div>
 
@@ -49,6 +56,22 @@
   </div>
   <div class="seg" id="scanSeg"><button data-v="full" class="on">Full</button><button data-v="fast">Fast</button></div>
   <div class="seg" id="netSeg"><button data-v="own" class="on">My networks</button><button data-v="all">All networks</button></div>
+</div>
+
+<div class="card" id="cfgCard" style="display:none">
+  <div class="row"><b style="flex:1">Setup</b><span class="dim" style="font-size:12px">saved on the board</span></div>
+  <label>Profile</label>
+  <div class="row"><select id="profSel"></select><button id="btnUse">Load</button><button id="btnDel">Delete</button></div>
+  <label>Add an AP (tap an "Unmapped" row below to fill the pattern)</label>
+  <div class="row"><input id="addPat" placeholder="??:A7:F1:FC:9B:??" style="flex:1.2">
+    <input id="addName" placeholder="Name" style="flex:1"><button id="btnAdd">Add</button></div>
+  <label>APs — one per line:  pattern | name</label>
+  <textarea id="taAps" spellcheck="false"></textarea>
+  <label>My SSIDs — one per line</label>
+  <textarea id="taSsids" spellcheck="false" style="min-height:80px"></textarea>
+  <label>Save as profile</label>
+  <div class="row"><input id="profName" placeholder="e.g. NJ"><button id="btnSave" class="on">Save to board</button></div>
+  <div id="cfgMsg"></div>
 </div>
 
 <div class="card" id="focus">
@@ -99,7 +122,7 @@ $('btnConn').onclick=async()=>{
     tx.addEventListener('characteristicvaluechanged',e=>onData(new TextDecoder().decode(e.target.value)));
     $('btnConn').textContent='Disconnect';$('btnConn').classList.add('on');
     status('Connected to '+dev.name+' — waiting for first scan…');
-    await send('j'); await send('0');
+    await send('j'); await send('0'); send('@GET\n'); send('@LIST\n');
   }catch(err){status('Error: '+err.message);}
 };
 let wq=Promise.resolve();            // serialize GATT writes (concurrent writes throw)
@@ -125,13 +148,52 @@ function onData(chunk){
 }
 function parse(line){
   const f=line.split(',');
-  if(f[0]==='S'){scan={band:f[1],rows:[],scan:f[4]||'full',ch:(f[5]||'all').replace(/;/g,',')};
+  if(f[0]==='C'){onCfg(f);return;}
+  if(line[0]==='#'){$('cfgMsg').textContent=line;return;}
+  if(f[0]==='S'){scan={band:f[1],rows:[],scan:f[4]||'full',ch:(f[5]||'all').replace(/;/g,','),prof:f[6]||''};
     setBand(f[1]);setNet(f[2]);setScan(scan.scan);return;}
   if(f[0]==='R'&&scan){scan.rows.push({label:f[1],ssid:f[2],bssid:f[3],band:f[4],ch:+f[5],rssi:+f[6],known:+f[7]});return;}
   if(f[0]==='E'&&scan){ingest(scan);scan=null;return;}
   // help/list text means the board isn't in data mode yet -> ask again (rate-limited)
   if(Date.now()-lastJ>3000){lastJ=Date.now();send('j');}
 }
+
+// ---------- setup / profiles ----------
+let cfgIn=null;
+$('btnCfg').onclick=()=>{const c=$('cfgCard');c.style.display=c.style.display?'':'none';};
+function onCfg(f){
+  const k=f[1];
+  if(k==='BEGIN'){cfgIn={prof:f[2]||'',ssids:[],aps:[]};}
+  else if(k==='S'&&cfgIn){cfgIn.ssids.push(f.slice(2).join(','));}
+  else if(k==='A'&&cfgIn){cfgIn.aps.push(f[2]+' | '+f.slice(3).join(','));}
+  else if(k==='END'&&cfgIn){$('taSsids').value=cfgIn.ssids.join('\n');$('taAps').value=cfgIn.aps.join('\n');
+    $('profName').value=cfgIn.prof; aps={}; focus=null; cfgIn=null;}
+  else if(k==='P'){const list=(f[2]||'').split(';').filter(x=>x), cur=f[3]||'';
+    $('profSel').innerHTML=(list.length?list:['(none saved)']).map(n=>`<option ${n===cur?'selected':''}>${n}</option>`).join('');}
+  else if(k==='OK'||k==='ERR'){$('cfgMsg').textContent=(k==='OK'?'✓ ':'⚠ ')+f.slice(2).join(',');
+    $('cfgMsg').style.color=k==='OK'?'var(--good)':'var(--bad)';}
+}
+const patOk=p=>/^([0-9A-F?]{2}:){5}[0-9A-F?]{2}$/.test(p);
+$('btnAdd').onclick=()=>{const p=$('addPat').value.trim().toUpperCase(), n=$('addName').value.trim();
+  if(!patOk(p)){$('cfgMsg').textContent='⚠ pattern must look like ??:A7:F1:FC:9B:??';return;}
+  if(!n){$('cfgMsg').textContent='⚠ enter a name';return;}
+  $('taAps').value=($('taAps').value.trim()+'\n'+p+' | '+n).trim(); $('addPat').value='';$('addName').value='';
+  $('cfgMsg').style.color='var(--dim)';$('cfgMsg').textContent='Added — tap "Save to board" to keep it.';};
+$('btnSave').onclick=()=>{
+  const name=$('profName').value.trim().replace(/[,;|]/g,' ');
+  if(!name){$('cfgMsg').textContent='⚠ enter a profile name';return;}
+  const ssids=$('taSsids').value.split('\n').map(x=>x.trim()).filter(x=>x);
+  const apl=$('taAps').value.split('\n').map(x=>x.trim()).filter(x=>x);
+  for(const l of apl){const p=l.split('|')[0].trim().toUpperCase(); if(!patOk(p)){$('cfgMsg').textContent='⚠ bad pattern: '+p;return;}}
+  if(!rxChar){$('cfgMsg').textContent='⚠ not connected';return;}
+  $('cfgMsg').style.color='var(--dim)';$('cfgMsg').textContent='Saving…';
+  send('@BEGIN '+name+'\n'); ssids.forEach(x=>send('@S '+x+'\n')); apl.forEach(x=>send('@A '+x+'\n')); send('@END\n');
+};
+$('btnUse').onclick=()=>{const n=$('profSel').value; if(n&&n[0]!=='(') send('@USE '+n+'\n');};
+let delArm=0;   // two-tap delete (some in-app browsers block confirm())
+$('btnDel').onclick=()=>{const n=$('profSel').value; if(!n||n[0]==='(')return;
+  if(Date.now()-delArm<3000){send('@DEL '+n+'\n');delArm=0;$('btnDel').textContent='Delete';return;}
+  delArm=Date.now();$('btnDel').textContent='Sure?';setTimeout(()=>{$('btnDel').textContent='Delete';},3000);};
 
 // ---------- model ----------
 function ingest(s){
@@ -154,7 +216,7 @@ function ingest(s){
   if(!focus){const s2=Object.values(aps).filter(a=>a.best!==null).sort((x,y)=>y.best-x.best)[0]; if(s2)focus=s2.name;}
   renderTable(s); renderOther(s); renderFocus(); drawChart();
   const dt=lastScanT?((now-lastScanT)/1000).toFixed(1)+'s':'–'; lastScanT=now;
-  status(`${s.scan==='fast'?'Fast':'Full'} · ch ${s.ch} · ${s.rows.length} BSSIDs · every ${dt} · ${new Date().toLocaleTimeString()}`);
+  status(`${s.prof?s.prof+' · ':''}${s.scan==='fast'?'Fast':'Full'} · ch ${s.ch} · ${s.rows.length} BSSIDs · every ${dt} · ${new Date().toLocaleTimeString()}`);
 }
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 
@@ -174,8 +236,11 @@ function renderTable(){
 function renderOther(s){
   const o=s.rows.filter(r=>r.known!==1).sort((a,b)=>b.rssi-a.rssi);
   $('otherCard').style.display=o.length?'':'none';
-  $('other').innerHTML=o.map(r=>`<tr><td>${r.known===0?'<b>?</b> ':''}${r.ssid||'&lt;hidden&gt;'}<br><span class="dim" style="font-size:12px">${r.bssid}</span></td>
+  $('other').innerHTML=o.map(r=>`<tr data-b="${r.known===0?r.bssid:''}"><td>${r.known===0?'<b>?</b> ':''}${r.ssid||'&lt;hidden&gt;'}<br><span class="dim" style="font-size:12px">${r.bssid}</span></td>
     <td>${r.band==='5'?'5':'2.4'}</td><td>${r.ch}</td><td class="r" style="color:${col(r.rssi)}">${r.rssi}</td></tr>`).join('');
+  [...$('other').children].forEach(tr=>{ if(tr.dataset.b) tr.onclick=()=>{
+    const b=tr.dataset.b.split(':'); $('addPat').value=['??',b[1],b[2],b[3],b[4],'??'].join(':');
+    $('cfgCard').style.display=''; $('addName').focus(); window.scrollTo({top:0,behavior:'smooth'}); }; });
 }
 function renderFocus(){
   const a=aps[focus]; if(!a)return;
