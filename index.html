@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>WiFiScan C5</title>
+<title>WiFi Scanner</title>
 <style>
   :root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--txt:#e7e9ee;--dim:#8a91a0;
         --good:#2ecc71;--ok:#f5a623;--bad:#e74c3c;--acc:#4da3ff}
@@ -43,7 +43,7 @@
 </head>
 <body>
 <header>
-  <h1>WiFiScan C5 <span style="font-size:11px;color:#8a91a0">v9</span></h1>
+  <h1><span id="hName">No device</span> <span style="font-size:11px;color:#8a91a0">v11</span></h1>
   <button id="btnConn">Connect</button>
   <button id="btnSound">🔇</button>
   <button id="btnCfg">⚙</button>
@@ -71,9 +71,19 @@
   <textarea id="taSsids" spellcheck="false" style="min-height:80px"></textarea>
   <label>Save as profile</label>
   <div class="row"><input id="profName" placeholder="e.g. NJ"><button id="btnSave" class="on">Save to board</button></div>
+  <label>Backup — all profiles on this board</label>
+  <div class="row"><button id="btnExport" style="flex:1">Export all</button><button id="btnImpShow" style="flex:1">Import…</button></div>
+  <div id="impBox" style="display:none;margin-top:8px">
+    <input type="file" id="impFile" accept=".txt,text/plain" style="margin-bottom:6px">
+    <textarea id="taImp" spellcheck="false" placeholder="…or paste an export here"></textarea>
+    <div class="row" style="margin-top:6px"><span id="impInfo" class="dim" style="flex:1;font-size:12px"></span>
+      <button id="btnImport" class="on">Import to board</button></div>
+  </div>
   <label>Device name (Bluetooth) — board restarts after renaming</label>
   <div class="row"><input id="devName" placeholder="Scanner1" maxlength="20"><button id="btnName">Rename</button></div>
   <div id="cfgMsg"></div>
+  <label style="margin-top:16px">About</label>
+  <div id="about" style="font-size:12px;line-height:1.6" class="dim"></div>
 </div>
 
 <div class="card" id="focus">
@@ -101,6 +111,11 @@
 </div>
 
 <script>
+const PAGE_VERSION='11', PAGE_DATE='2026-11-29';
+let fwInfo=null;
+function renderAbout(){
+  $('about').innerHTML=`Page v${PAGE_VERSION} · ${PAGE_DATE}<br>`+
+    (fwInfo?`Firmware v${fwInfo.v} · built ${fwInfo.b}<br>Device ${$('hName').textContent} · MAC ${fwInfo.mac}`:'Firmware: connect to read');}
 const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',
       TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const GOOD=-65, OK=-75, HIST=120;
@@ -125,6 +140,7 @@ $('btnConn').onclick=async()=>{
     await tx.startNotifications();
     tx.addEventListener('characteristicvaluechanged',e=>onData(new TextDecoder().decode(e.target.value)));
     $('btnConn').textContent='Disconnect';$('btnConn').classList.add('on');
+    $('hName').textContent=dev.name||'Scanner';
     status('Connected to '+dev.name+' — waiting for first scan…');
     await send('j'); await send('0'); send('@GET\n'); send('@LIST\n');
   }catch(err){status('Error: '+err.message);}
@@ -172,8 +188,10 @@ function onCfg(f){
   else if(k==='A'&&cfgIn){cfgIn.aps.push(f[2]+' | '+f.slice(3).join(','));}
   else if(k==='END'&&cfgIn){$('taSsids').value=cfgIn.ssids.join('\n');$('taAps').value=cfgIn.aps.join('\n');
     $('profName').value=cfgIn.prof; aps={}; focus=null; cfgIn=null;}
-  else if(k==='N'){$('devName').value=f[2]||'';}
-  else if(k==='P'){const list=(f[2]||'').split(';').filter(x=>x), cur=f[3]||'';
+  else if(k==='N'){$('devName').value=f[2]||''; if(f[2]) $('hName').textContent=f[2]; renderAbout();}
+  else if(k==='V'){fwInfo={v:f[2]||'?',b:f[3]||'?',mac:f[4]||'?'}; renderAbout();}
+  else if(k==='X'){onDump(f);}
+  else if(k==='P'){const list=(f[2]||'').split(';').filter(x=>x), cur=f[3]||''; boardCur=cur;
     $('profSel').innerHTML=(list.length?list:['(none saved)']).map(n=>`<option ${n===cur?'selected':''}>${n}</option>`).join('');}
   else if(k==='OK'||k==='ERR'){$('cfgMsg').textContent=(k==='OK'?'✓ ':'⚠ ')+f.slice(2).join(',');
     $('cfgMsg').style.color=k==='OK'?'var(--good)':'var(--bad)';}
@@ -194,6 +212,67 @@ $('btnSave').onclick=()=>{
   $('cfgMsg').style.color='var(--dim)';$('cfgMsg').textContent='Saving…';
   send('@BEGIN '+name+'\n'); ssids.forEach(x=>send('@S '+x+'\n')); apl.forEach(x=>send('@A '+x+'\n')); send('@END\n');
 };
+// ---------- export / import (all profiles) ----------
+let boardCur='', dump=null, dumpCur=null, exportText='';
+const msg=(t,c)=>{$('cfgMsg').textContent=t;$('cfgMsg').style.color=c||'var(--dim)';};
+function onDump(f){
+  const k=f[2];
+  if(k==='BEGIN'){dumpCur={name:f[3]||'',ss:[],ap:[]};}
+  else if(k==='S'&&dumpCur){dumpCur.ss.push(f.slice(3).join(','));}
+  else if(k==='A'&&dumpCur){dumpCur.ap.push(f[3]+' | '+f.slice(4).join(','));}
+  else if(k==='END'&&dumpCur){dump.push(dumpCur);dumpCur=null;}
+  else if(k==='DONE'&&dump){
+    const d=new Date().toISOString().slice(0,10);
+    exportText=`# WiFiScan profiles — exported ${d} from ${$('hName').textContent}\n`+
+      `# [Profile]  /  S <ssid>  /  A <bssid pattern> | <name>\n`+
+      dump.map(p=>`\n[${p.name}]\n`+p.ss.map(x=>'S '+x).join('\n')+(p.ss.length?'\n':'')+p.ap.map(x=>'A '+x).join('\n')).join('\n')+'\n';
+    msg(`✓ ${dump.length} profile(s) read — tap "Share file" to save`,'var(--good)');
+    $('btnExport').textContent='Share file'; $('btnExport').classList.add('on'); dump=null;
+  }
+}
+$('btnExport').onclick=async()=>{
+  if(exportText){ const t=exportText; exportText=''; $('btnExport').textContent='Export all';
+    $('btnExport').classList.remove('on'); await deliver(t); return; }
+  if(!rxChar){msg('⚠ not connected');return;}
+  dump=[]; msg('Reading profiles from board…'); send('@DUMP\n');
+};
+async function deliver(text){                      // runs inside a tap, so share is allowed
+  const fname=`wifiscan-profiles-${new Date().toISOString().slice(0,10)}.txt`;
+  try{ const file=new File([text],fname,{type:'text/plain'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:fname});
+      msg('✓ shared','var(--good)');return;} }catch(e){ if(e.name==='AbortError')return; }
+  try{ if(navigator.share){await navigator.share({title:fname,text});msg('✓ shared','var(--good)');return;} }
+  catch(e){ if(e.name==='AbortError')return; }
+  $('impBox').style.display=''; $('taImp').value=text; $('taImp').oninput();   // fallback: show + copy
+  try{await navigator.clipboard.writeText(text);msg('✓ copied to clipboard (also shown below)','var(--good)');}
+  catch(e){msg('Shown below — select all and copy');}
+}
+function parseExport(t){
+  const profs=[]; let cur=null;
+  for(const raw of t.split(/\r?\n/)){ const l=raw.trim(); if(!l||l[0]==='#')continue;
+    const m=l.match(/^\[(.+)\]$/); if(m){cur={name:m[1].trim().replace(/[,;|]/g,' '),ss:[],ap:[]};profs.push(cur);continue;}
+    if(!cur)continue;
+    if(/^S\s/.test(l)) cur.ss.push(l.slice(2).trim()); else if(/^A\s/.test(l)) cur.ap.push(l.slice(2).trim()); }
+  return profs;
+}
+$('btnImpShow').onclick=()=>{const b=$('impBox'); b.style.display=b.style.display?'':'none';};
+$('impFile').onchange=e=>{const f=e.target.files[0]; if(!f)return; const r=new FileReader();
+  r.onload=()=>{$('taImp').value=r.result; $('taImp').oninput();}; r.readAsText(f);};
+$('taImp').oninput=()=>{const p=parseExport($('taImp').value);
+  $('impInfo').textContent=p.length?`${p.length} profile(s): ${p.map(x=>x.name).join(', ')}`:'no profiles found';};
+$('btnImport').onclick=()=>{
+  const profs=parseExport($('taImp').value);
+  if(!profs.length){msg('⚠ nothing to import');return;}
+  for(const p of profs) for(const a of p.ap){const pat=a.split('|')[0].trim().toUpperCase();
+    if(!patOk(pat)){msg(`⚠ ${p.name}: bad pattern ${pat}`,'var(--bad)');return;}}
+  if(!rxChar){msg('⚠ not connected');return;}
+  const keep=boardCur;
+  profs.forEach(p=>{send('@BEGIN '+p.name+'\n'); p.ss.forEach(x=>send('@S '+x+'\n'));
+    p.ap.forEach(x=>send('@A '+x+'\n')); send('@END\n');});
+  if(keep&&keep!=='(none)') send('@USE '+keep+'\n');
+  msg(`Importing ${profs.length} profile(s)… existing profiles with the same name are replaced`);
+};
+
 $('btnName').onclick=()=>{const n=$('devName').value.trim().replace(/[^A-Za-z0-9_-]/g,'');
   if(!n){$('cfgMsg').textContent='⚠ letters, digits, - and _ only';return;}
   if(!rxChar){$('cfgMsg').textContent='⚠ not connected';return;}
@@ -309,7 +388,7 @@ function tick(){
   o.connect(gn).connect(actx.destination); o.start(); o.stop(actx.currentTime+0.035);
   clickTimer=setTimeout(tick,curGap);
 }
-setView();
+setView(); renderAbout();
 window.addEventListener('resize',()=>{drawChart();renderFocus();});
 </script>
 </body>
