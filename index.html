@@ -43,7 +43,7 @@
 </head>
 <body>
 <header>
-  <h1>WiFiScan C5 <span style="font-size:11px;color:#8a91a0">v6</span></h1>
+  <h1>WiFiScan C5 <span style="font-size:11px;color:#8a91a0">v9</span></h1>
   <button id="btnConn">Connect</button>
   <button id="btnSound">🔇</button>
   <button id="btnCfg">⚙</button>
@@ -71,6 +71,8 @@
   <textarea id="taSsids" spellcheck="false" style="min-height:80px"></textarea>
   <label>Save as profile</label>
   <div class="row"><input id="profName" placeholder="e.g. NJ"><button id="btnSave" class="on">Save to board</button></div>
+  <label>Device name (Bluetooth) — board restarts after renaming</label>
+  <div class="row"><input id="devName" placeholder="Scanner1" maxlength="20"><button id="btnName">Rename</button></div>
   <div id="cfgMsg"></div>
 </div>
 
@@ -82,13 +84,15 @@
   <div style="height:60px;position:relative"><canvas id="spark" height="60" style="position:absolute;inset:0;height:60px;width:100%"></canvas></div>
 </div>
 
-<div class="card">
+<div class="row" style="justify-content:flex-end;margin-top:10px">
+  <div class="seg" id="viewSeg"><button data-v="plot">Plot</button><button data-v="table">Table</button></div></div>
+<div class="card" id="plotCard">
   <div style="height:190px;position:relative"><canvas id="chart" height="190" style="position:absolute;inset:0;height:190px;width:100%"></canvas></div>
   <div id="legend" style="margin-top:6px"></div>
 </div>
 
-<div class="card" style="padding:4px 8px">
-  <table><thead><tr><th>AP</th><th>2.4 GHz</th><th>5 GHz</th><th style="width:28%"></th></tr></thead>
+<div class="card" id="tableCard" style="padding:4px 8px">
+  <table id="apTable"><thead><tr><th>AP</th><th>2.4 GHz</th><th>5 GHz</th><th style="width:28%"></th></tr></thead>
   <tbody id="rows"></tbody></table>
 </div>
 <div class="card" id="otherCard" style="padding:4px 8px;display:none">
@@ -111,7 +115,7 @@ $('btnConn').onclick=async()=>{
   if(dev&&dev.gatt.connected){dev.gatt.disconnect();return;}   // tap again = disconnect
   if(!navigator.bluetooth){status('This browser has no Web Bluetooth. Use Bluefy (iOS) or Chrome (Mac).');return;}
   try{
-    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'WiFiScan'}],optionalServices:[NUS]});
+    dev=await navigator.bluetooth.requestDevice({filters:[{services:[NUS]},{namePrefix:'WiFiScan'}],optionalServices:[NUS]});
     dev.addEventListener('gattserverdisconnected',()=>{status('Disconnected');rxChar=null;
       $('btnConn').textContent='Connect';$('btnConn').classList.remove('on');});
     status('Connecting…');
@@ -168,6 +172,7 @@ function onCfg(f){
   else if(k==='A'&&cfgIn){cfgIn.aps.push(f[2]+' | '+f.slice(3).join(','));}
   else if(k==='END'&&cfgIn){$('taSsids').value=cfgIn.ssids.join('\n');$('taAps').value=cfgIn.aps.join('\n');
     $('profName').value=cfgIn.prof; aps={}; focus=null; cfgIn=null;}
+  else if(k==='N'){$('devName').value=f[2]||'';}
   else if(k==='P'){const list=(f[2]||'').split(';').filter(x=>x), cur=f[3]||'';
     $('profSel').innerHTML=(list.length?list:['(none saved)']).map(n=>`<option ${n===cur?'selected':''}>${n}</option>`).join('');}
   else if(k==='OK'||k==='ERR'){$('cfgMsg').textContent=(k==='OK'?'✓ ':'⚠ ')+f.slice(2).join(',');
@@ -189,6 +194,10 @@ $('btnSave').onclick=()=>{
   $('cfgMsg').style.color='var(--dim)';$('cfgMsg').textContent='Saving…';
   send('@BEGIN '+name+'\n'); ssids.forEach(x=>send('@S '+x+'\n')); apl.forEach(x=>send('@A '+x+'\n')); send('@END\n');
 };
+$('btnName').onclick=()=>{const n=$('devName').value.trim().replace(/[^A-Za-z0-9_-]/g,'');
+  if(!n){$('cfgMsg').textContent='⚠ letters, digits, - and _ only';return;}
+  if(!rxChar){$('cfgMsg').textContent='⚠ not connected';return;}
+  send('@NAME '+n+'\n');};
 $('btnUse').onclick=()=>{const n=$('profSel').value; if(n&&n[0]!=='(') send('@USE '+n+'\n');};
 let delArm=0;   // two-tap delete (some in-app browsers block confirm())
 $('btnDel').onclick=()=>{const n=$('profSel').value; if(!n||n[0]==='(')return;
@@ -254,8 +263,16 @@ function renderFocus(){
   drawSeries($('spark'),[a],true);
   beepRate(a.best);
 }
+let apView='plot';
+try{apView=localStorage.getItem('apView2')||'plot';}catch(e){}
+function setView(){[...$('viewSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===apView));
+  $('plotCard').style.display=apView==='plot'?'':'none'; $('tableCard').style.display=apView==='table'?'':'none';
+  if(apView==='plot') drawChart();}
+$('viewSeg').onclick=e=>{const v=e.target.dataset.v; if(!v)return; apView=v;
+  try{localStorage.setItem('apView2',v);}catch(err){} setView();};
 function drawChart(){
-  drawSeries($('chart'),Object.values(aps),false);
+  const list=Object.values(aps);
+  drawSeries($('chart'),list,false);
   $('legend').innerHTML=Object.values(aps).map(a=>`<span><span class="sw" style="background:${a.color}"></span>${a.name}</span>`).join('');
 }
 function drawSeries(cv,series,mini){
@@ -292,6 +309,7 @@ function tick(){
   o.connect(gn).connect(actx.destination); o.start(); o.stop(actx.currentTime+0.035);
   clickTimer=setTimeout(tick,curGap);
 }
+setView();
 window.addEventListener('resize',()=>{drawChart();renderFocus();});
 </script>
 </body>
