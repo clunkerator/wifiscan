@@ -37,7 +37,7 @@
 </head>
 <body>
 <header>
-  <h1>WiFiScan C5 <span style="font-size:11px;color:#8a91a0">v3</span></h1>
+  <h1>WiFiScan C5 <span style="font-size:11px;color:#8a91a0">v4</span></h1>
   <button id="btnConn">Connect</button>
   <button id="btnSound">🔇</button>
 </header>
@@ -47,7 +47,7 @@
   <div class="seg" id="bandSeg">
     <button data-c="0" class="on">Both</button><button data-c="2">2.4</button><button data-c="5">5</button>
   </div>
-  <button id="btnAll">Mine only</button>
+  <div class="seg" id="netSeg"><button data-v="own" class="on">My networks</button><button data-v="all">All networks</button></div>
 </div>
 
 <div class="card" id="focus">
@@ -108,8 +108,12 @@ function status(t){$('status').textContent=t;}
 
 $('bandSeg').onclick=e=>{const c=e.target.dataset.c; if(!c)return;
   [...$('bandSeg').children].forEach(b=>b.classList.toggle('on',b===e.target)); send(c);};
-$('btnAll').onclick=()=>{showAll=!showAll;$('btnAll').textContent=showAll?'All networks':'Mine only';
-  $('btnAll').classList.toggle('on',showAll);send('a');};
+$('netSeg').onclick=e=>{const v=e.target.dataset.v; if(!v)return;
+  if((v==='all')!==showAll) send('a');          // board toggles; S-line confirms the new state
+  setNet(v);};
+function setNet(v){showAll=v==='all';[...$('netSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));}
+function setBand(b){const c=b==='2.4'?'2':b==='5'?'5':'0';
+  [...$('bandSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.c===c));}
 
 // ---------- parse ----------
 function onData(chunk){
@@ -118,7 +122,7 @@ function onData(chunk){
 }
 function parse(line){
   const f=line.split(',');
-  if(f[0]==='S'){scan={band:f[1],rows:[]};return;}
+  if(f[0]==='S'){scan={band:f[1],rows:[]};setBand(f[1]);setNet(f[2]);return;}
   if(f[0]==='R'&&scan){scan.rows.push({label:f[1],ssid:f[2],bssid:f[3],band:f[4],ch:+f[5],rssi:+f[6],known:+f[7]});return;}
   if(f[0]==='E'&&scan){ingest(scan);scan=null;return;}
   // help/list text means the board isn't in data mode yet -> ask again (rate-limited)
