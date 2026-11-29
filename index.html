@@ -37,7 +37,7 @@
 </head>
 <body>
 <header>
-  <h1>WiFiScan C5 <span style="font-size:11px;color:#8a91a0">v4</span></h1>
+  <h1>WiFiScan C5 <span style="font-size:11px;color:#8a91a0">v5</span></h1>
   <button id="btnConn">Connect</button>
   <button id="btnSound">🔇</button>
 </header>
@@ -47,6 +47,7 @@
   <div class="seg" id="bandSeg">
     <button data-c="0" class="on">Both</button><button data-c="2">2.4</button><button data-c="5">5</button>
   </div>
+  <div class="seg" id="scanSeg"><button data-v="full" class="on">Full</button><button data-v="fast">Fast</button></div>
   <div class="seg" id="netSeg"><button data-v="own" class="on">My networks</button><button data-v="all">All networks</button></div>
 </div>
 
@@ -77,7 +78,7 @@ const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400002-b5a3-f393-e0a9-e50
       TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const GOOD=-65, OK=-75, HIST=120;
 const COLORS=['#4da3ff','#2ecc71','#f5a623','#e056fd','#00d2d3','#ff6b6b','#c8d6e5','#feca57'];
-let lastJ=0, rxChar=null, dev=null, buf='', scan=null, aps={}, focus=null, showAll=false;
+let lastScanT=0, lastJ=0, rxChar=null, dev=null, buf='', scan=null, aps={}, focus=null, showAll=false;
 const $=id=>document.getElementById(id);
 const col=r=>r>GOOD?'var(--good)':r>OK?'var(--ok)':'var(--bad)';
 const colHex=r=>r>GOOD?'#2ecc71':r>OK?'#f5a623':'#e74c3c';
@@ -111,6 +112,8 @@ $('bandSeg').onclick=e=>{const c=e.target.dataset.c; if(!c)return;
 $('netSeg').onclick=e=>{const v=e.target.dataset.v; if(!v)return;
   if((v==='all')!==showAll) send('a');          // board toggles; S-line confirms the new state
   setNet(v);};
+$('scanSeg').onclick=e=>{const v=e.target.dataset.v; if(!v)return; send(v==='fast'?'f':'u'); setScan(v);};
+function setScan(v){[...$('scanSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));}
 function setNet(v){showAll=v==='all';[...$('netSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));}
 function setBand(b){const c=b==='2.4'?'2':b==='5'?'5':'0';
   [...$('bandSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.c===c));}
@@ -122,7 +125,8 @@ function onData(chunk){
 }
 function parse(line){
   const f=line.split(',');
-  if(f[0]==='S'){scan={band:f[1],rows:[]};setBand(f[1]);setNet(f[2]);return;}
+  if(f[0]==='S'){scan={band:f[1],rows:[],scan:f[4]||'full',ch:(f[5]||'all').replace(/;/g,',')};
+    setBand(f[1]);setNet(f[2]);setScan(scan.scan);return;}
   if(f[0]==='R'&&scan){scan.rows.push({label:f[1],ssid:f[2],bssid:f[3],band:f[4],ch:+f[5],rssi:+f[6],known:+f[7]});return;}
   if(f[0]==='E'&&scan){ingest(scan);scan=null;return;}
   // help/list text means the board isn't in data mode yet -> ask again (rate-limited)
@@ -149,7 +153,8 @@ function ingest(s){
   }
   if(!focus){const s2=Object.values(aps).filter(a=>a.best!==null).sort((x,y)=>y.best-x.best)[0]; if(s2)focus=s2.name;}
   renderTable(s); renderOther(s); renderFocus(); drawChart();
-  status(`Connected · band ${s.band} · ${s.rows.length} BSSIDs · ${new Date().toLocaleTimeString()}`);
+  const dt=lastScanT?((now-lastScanT)/1000).toFixed(1)+'s':'–'; lastScanT=now;
+  status(`${s.scan==='fast'?'Fast':'Full'} · ch ${s.ch} · ${s.rows.length} BSSIDs · every ${dt} · ${new Date().toLocaleTimeString()}`);
 }
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 
