@@ -43,11 +43,17 @@
 </head>
 <body>
 <header>
-  <h1><span id="hName">No device</span> <span style="font-size:11px;color:#8a91a0">v11</span></h1>
+  <h1><span id="hName">No device</span> <span style="font-size:11px;color:#8a91a0">v13</span></h1>
   <button id="btnConn">Connect</button>
   <button id="btnSound">🔇</button>
   <button id="btnCfg">⚙</button>
 </header>
+<div class="card" id="noBle" style="display:none;border-color:var(--acc)">
+  <b>This browser can't use Bluetooth.</b>
+  <div class="dim" style="font-size:13px;margin:6px 0 10px">On iPhone, open this page in the free Bluefy browser.</div>
+  <div class="row"><a id="lnkBluefy" href="#"><button class="on">Open in Bluefy</button></a>
+    <a href="https://apps.apple.com/app/id1492822055"><button>Get Bluefy</button></a></div>
+</div>
 <div id="status">Not connected. Use Bluefy on iPhone, or Chrome/Edge on a Mac.</div>
 
 <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -61,7 +67,7 @@
 <div class="card" id="cfgCard" style="display:none">
   <div class="row"><b style="flex:1">Setup</b><span class="dim" style="font-size:12px">saved on the board</span></div>
   <label>Profile</label>
-  <div class="row"><select id="profSel"></select><button id="btnUse">Load</button><button id="btnDel">Delete</button></div>
+  <div class="row"><select id="profSel"></select><button id="btnUse">Load</button><button id="btnNew">New</button><button id="btnDel">Delete</button></div>
   <label>Add an AP (tap an "Unmapped" row below to fill the pattern)</label>
   <div class="row"><input id="addPat" placeholder="??:A7:F1:FC:9B:??" style="flex:1.2">
     <input id="addName" placeholder="Name" style="flex:1"><button id="btnAdd">Add</button></div>
@@ -91,6 +97,7 @@
   <div class="meta" id="fMeta">Tap a row to focus</div>
   <div style="display:flex;align-items:center"><span class="big" id="fRssi">--</span>
     <span class="dim">&nbsp;dBm</span><span class="arrow" id="fArrow"></span></div>
+  <div id="fAddRow" style="display:none;margin:4px 0 6px"><button id="fAdd" class="on">Name this AP…</button></div>
   <div style="height:60px;position:relative"><canvas id="spark" height="60" style="position:absolute;inset:0;height:60px;width:100%"></canvas></div>
 </div>
 
@@ -111,7 +118,7 @@
 </div>
 
 <script>
-const PAGE_VERSION='11', PAGE_DATE='2026-11-29';
+const PAGE_VERSION='13', PAGE_DATE='2026-11-29';
 let fwInfo=null;
 function renderAbout(){
   $('about').innerHTML=`Page v${PAGE_VERSION} · ${PAGE_DATE}<br>`+
@@ -120,6 +127,8 @@ const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400002-b5a3-f393-e0a9-e50
       TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const GOOD=-65, OK=-75, HIST=120;
 const COLORS=['#4da3ff','#2ecc71','#f5a623','#e056fd','#00d2d3','#ff6b6b','#c8d6e5','#feca57'];
+let others={};
+const getFocus=()=>aps[focus]||others[focus];
 let lastScanT=0, lastJ=0, rxChar=null, dev=null, buf='', scan=null, aps={}, focus=null, showAll=false;
 const $=id=>document.getElementById(id);
 const col=r=>r>GOOD?'var(--good)':r>OK?'var(--ok)':'var(--bad)';
@@ -277,11 +286,20 @@ $('btnName').onclick=()=>{const n=$('devName').value.trim().replace(/[^A-Za-z0-9
   if(!n){$('cfgMsg').textContent='⚠ letters, digits, - and _ only';return;}
   if(!rxChar){$('cfgMsg').textContent='⚠ not connected';return;}
   send('@NAME '+n+'\n');};
+$('btnNew').onclick=()=>{ $('taAps').value=''; $('taSsids').value=''; $('profName').value='';
+  $('profName').focus(); msg('New profile: add APs (tap a network → Name this AP), enter a profile name, then Save to board.'); };
 $('btnUse').onclick=()=>{const n=$('profSel').value; if(n&&n[0]!=='(') send('@USE '+n+'\n');};
 let delArm=0;   // two-tap delete (some in-app browsers block confirm())
 $('btnDel').onclick=()=>{const n=$('profSel').value; if(!n||n[0]==='(')return;
   if(Date.now()-delArm<3000){send('@DEL '+n+'\n');delArm=0;$('btnDel').textContent='Delete';return;}
   delArm=Date.now();$('btnDel').textContent='Sure?';setTimeout(()=>{$('btnDel').textContent='Delete';},3000);};
+
+$('fAdd').onclick=()=>{ const a=getFocus(); if(!a||!a.bssid)return;
+  const b=a.bssid.split(':'); $('addPat').value=['??',b[1],b[2],b[3],b[4],'??'].join(':');
+  if(a.ssid){ const ss=$('taSsids').value.split('\n').map(x=>x.trim()).filter(x=>x);
+    if(!ss.includes(a.ssid)){ ss.push(a.ssid); $('taSsids').value=ss.join('\n'); } }
+  $('cfgCard').style.display=''; window.scrollTo({top:0,behavior:'smooth'}); $('addName').focus();
+  msg('Type a name, tap Add, then Save to board (SSID added to My SSIDs).'); };
 
 // ---------- model ----------
 function ingest(s){
@@ -301,7 +319,26 @@ function ingest(s){
     const v=a.hist.filter(h=>h.v!==null).map(h=>h.v);
     a.emaS=avg(v.slice(-2)); a.emaL=avg(v.slice(-6));
   }
-  if(!focus){const s2=Object.values(aps).filter(a=>a.best!==null).sort((x,y)=>y.best-x.best)[0]; if(s2)focus=s2.name;}
+  // unmapped / other BSSIDs: tracked individually so they can be focused
+  const seenO={};
+  for(const r of s.rows){ if(r.known===1) continue;
+    const key='U:'+r.bssid;
+    const o=others[key]||(others[key]={key,bssid:r.bssid,color:'#4da3ff',hist:[],miss:0});
+    o.name=r.ssid||'<hidden>'; o.ssid=r.ssid; o.known=r.known;
+    o.cur={rssi:r.rssi,ch:r.ch,band:r.band}; seenO[key]=1; }
+  for(const o of Object.values(others)){
+    if(seenO[o.key]) o.miss=0; else {o.cur=null; o.miss++;}
+    o.best=o.cur?o.cur.rssi:null;
+    o.b2=o.cur&&o.cur.band!=='5'?{rssi:o.cur.rssi,ch:o.cur.ch}:null;
+    o.b5=o.cur&&o.cur.band==='5'?{rssi:o.cur.rssi,ch:o.cur.ch}:null;
+    o.hist.push({t:now,v:o.best}); if(o.hist.length>HIST)o.hist.shift();
+    const v=o.hist.filter(h=>h.v!==null).map(h=>h.v); o.emaS=avg(v.slice(-2)); o.emaL=avg(v.slice(-6));
+    if(o.miss>60&&focus!==o.key) delete others[o.key];
+  }
+  if(!focus||!getFocus()){
+    const s2=Object.values(aps).filter(a=>a.best!==null).sort((x,y)=>y.best-x.best)[0]
+          ||Object.values(others).filter(a=>a.best!==null).sort((x,y)=>y.best-x.best)[0];
+    if(s2)focus=s2.key||s2.name; }
   renderTable(s); renderOther(s); renderFocus(); drawChart();
   const dt=lastScanT?((now-lastScanT)/1000).toFixed(1)+'s':'–'; lastScanT=now;
   status(`${s.prof?s.prof+' · ':''}${s.scan==='fast'?'Fast':'Full'} · ch ${s.ch} · ${s.rows.length} BSSIDs · every ${dt} · ${new Date().toLocaleTimeString()}`);
@@ -324,17 +361,21 @@ function renderTable(){
 function renderOther(s){
   const o=s.rows.filter(r=>r.known!==1).sort((a,b)=>b.rssi-a.rssi);
   $('otherCard').style.display=o.length?'':'none';
-  $('other').innerHTML=o.map(r=>`<tr data-b="${r.known===0?r.bssid:''}"><td>${r.known===0?'<b>?</b> ':''}${r.ssid||'&lt;hidden&gt;'}<br><span class="dim" style="font-size:12px">${r.bssid}</span></td>
+  $('other').innerHTML=o.map(r=>`<tr data-k="U:${r.bssid}" class="${focus==='U:'+r.bssid?'sel':''}"><td>${r.known===0?'<b>?</b> ':''}${r.ssid||'&lt;hidden&gt;'}<br><span class="dim" style="font-size:12px">${r.bssid}</span></td>
     <td>${r.band==='5'?'5':'2.4'}</td><td>${r.ch}</td><td class="r" style="color:${col(r.rssi)}">${r.rssi}</td></tr>`).join('');
-  [...$('other').children].forEach(tr=>{ if(tr.dataset.b) tr.onclick=()=>{
-    const b=tr.dataset.b.split(':'); $('addPat').value=['??',b[1],b[2],b[3],b[4],'??'].join(':');
-    $('cfgCard').style.display=''; $('addName').focus(); window.scrollTo({top:0,behavior:'smooth'}); }; });
+  [...$('other').children].forEach(tr=>tr.onclick=()=>{ focus=tr.dataset.k;
+    renderTable(); renderOther(s); renderFocus();
+    $('focus').scrollIntoView({behavior:'smooth',block:'start'}); });
 }
 function renderFocus(){
-  const a=aps[focus]; if(!a)return;
-  $('fName').innerHTML=`<span class="sw" style="background:${a.color}"></span>${a.name}`;
+  const a=getFocus(); if(!a)return;
+  const unm=!!a.bssid;
+  $('fName').innerHTML=unm?`${a.name} <span class="dim" style="font-size:12px;font-weight:400">unmapped</span>`
+                          :`<span class="sw" style="background:${a.color}"></span>${a.name}`;
   const parts=[]; if(a.b2)parts.push(`2.4 ch${a.b2.ch}: ${a.b2.rssi}`); if(a.b5)parts.push(`5 ch${a.b5.ch}: ${a.b5.rssi}`);
+  if(unm) parts.unshift(a.bssid);
   $('fMeta').textContent=parts.join('  ·  ')||'not seen this scan';
+  $('fAddRow').style.display=unm?'':'none';
   $('fRssi').textContent=a.best??'--'; $('fRssi').style.color=a.best===null?'var(--dim)':col(a.best);
   let arr='→'; if(a.emaS!==null&&a.emaL!==null){const d=a.emaS-a.emaL; arr=d>2?'↑':d<-2?'↓':'→';}
   $('fArrow').textContent=a.best===null?'':arr;
@@ -389,6 +430,8 @@ function tick(){
   clickTimer=setTimeout(tick,curGap);
 }
 setView(); renderAbout();
+if(!navigator.bluetooth){ $('noBle').style.display='';
+  $('lnkBluefy').href='bluefy://'+location.host+location.pathname; }
 window.addEventListener('resize',()=>{drawChart();renderFocus();});
 </script>
 </body>
