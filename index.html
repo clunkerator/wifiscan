@@ -43,7 +43,7 @@
 </head>
 <body>
 <header>
-  <h1><span id="hName">No device</span> <span style="font-size:11px;color:#8a91a0">v13</span></h1>
+  <h1><span id="hName">No device</span> <span style="font-size:11px;color:#8a91a0">v16</span></h1>
   <button id="btnConn">Connect</button>
   <button id="btnSound">🔇</button>
   <button id="btnCfg">⚙</button>
@@ -97,20 +97,36 @@
   <div class="meta" id="fMeta">Tap a row to focus</div>
   <div style="display:flex;align-items:center"><span class="big" id="fRssi">--</span>
     <span class="dim">&nbsp;dBm</span><span class="arrow" id="fArrow"></span></div>
+  <div id="fCong" style="font-size:13px;margin:2px 0 6px;cursor:pointer"></div>
   <div id="fAddRow" style="display:none;margin:4px 0 6px"><button id="fAdd" class="on">Name this AP…</button></div>
   <div style="height:60px;position:relative"><canvas id="spark" height="60" style="position:absolute;inset:0;height:60px;width:100%"></canvas></div>
 </div>
 
 <div class="row" style="justify-content:flex-end;margin-top:10px">
-  <div class="seg" id="viewSeg"><button data-v="plot">Plot</button><button data-v="table">Table</button></div></div>
+  <div class="seg" id="viewSeg"><button data-v="plot">Plot</button><button data-v="table">Table</button><button data-v="chan">Channels</button></div></div>
 <div class="card" id="plotCard">
   <div style="height:190px;position:relative"><canvas id="chart" height="190" style="position:absolute;inset:0;height:190px;width:100%"></canvas></div>
   <div id="legend" style="margin-top:6px"></div>
 </div>
 
+<div class="card" id="chanCard" style="display:none">
+  <div class="row"><b style="flex:1">2.4 GHz</b><span class="dim" style="font-size:11px">
+    <span class="sw" style="background:#4da3ff"></span>focus <span class="sw" style="background:#2ecc71"></span>your APs
+    <span class="sw" style="background:#8a91a0"></span>others</span></div>
+  <div style="height:170px;position:relative"><canvas id="sp24" height="170" style="position:absolute;inset:0;height:170px;width:100%"></canvas></div>
+  <div id="cong24" style="font-size:13px;margin:6px 0 12px"></div>
+  <b>5 GHz</b>
+  <div style="height:170px;position:relative"><canvas id="sp5" height="170" style="position:absolute;inset:0;height:170px;width:100%"></canvas></div>
+  <div id="cong5" style="font-size:13px;margin-top:6px"></div>
+  <div id="chanNote" class="dim" style="font-size:11px;margin-top:8px"></div>
+</div>
 <div class="card" id="tableCard" style="padding:4px 8px">
   <table id="apTable"><thead><tr><th>AP</th><th>2.4 GHz</th><th>5 GHz</th><th style="width:28%"></th></tr></thead>
   <tbody id="rows"></tbody></table>
+</div>
+<div class="card" id="ssidCard" style="padding:4px 8px;display:none">
+  <table><thead><tr><th id="ssidTitle">SSIDs</th><th>Band</th><th>Ch</th><th class="r">dBm</th></tr></thead>
+  <tbody id="ssidRows"></tbody></table>
 </div>
 <div class="card" id="otherCard" style="padding:4px 8px;display:none">
   <table><thead><tr><th>Unmapped / other</th><th>Band</th><th>Ch</th><th class="r">dBm</th></tr></thead>
@@ -118,10 +134,16 @@
 </div>
 
 <script>
-const PAGE_VERSION='13', PAGE_DATE='2026-11-29';
+let offlineState='checking…';
+if('serviceWorker' in navigator && window.isSecureContext && location.protocol!=='file:'){
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready)
+    .then(()=>{offlineState='saved ✓';renderAbout();})
+    .catch(()=>{offlineState='not available';renderAbout();});
+} else offlineState=location.protocol==='file:'?'n/a (opened as file)':'not supported in this browser';
+const PAGE_VERSION='16', PAGE_DATE='2026-12-09';
 let fwInfo=null;
 function renderAbout(){
-  $('about').innerHTML=`Page v${PAGE_VERSION} · ${PAGE_DATE}<br>`+
+  $('about').innerHTML=`Page v${PAGE_VERSION} · ${PAGE_DATE} · offline copy: ${offlineState}<br>`+
     (fwInfo?`Firmware v${fwInfo.v} · built ${fwInfo.b}<br>Device ${$('hName').textContent} · MAC ${fwInfo.mac}`:'Firmware: connect to read');}
 const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',
       TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
@@ -166,7 +188,7 @@ $('netSeg').onclick=e=>{const v=e.target.dataset.v; if(!v)return;
   setNet(v);};
 $('scanSeg').onclick=e=>{const v=e.target.dataset.v; if(!v)return; send(v==='fast'?'f':'u'); setScan(v);};
 function setScan(v){[...$('scanSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));}
-function setNet(v){showAll=v==='all';[...$('netSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));}
+function setNet(v){showAll=v==='all'; if(typeof renderSsids==='function') renderSsids();[...$('netSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));}
 function setBand(b){const c=b==='2.4'?'2':b==='5'?'5':'0';
   [...$('bandSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.c===c));}
 
@@ -181,7 +203,9 @@ function parse(line){
   if(line[0]==='#'){$('cfgMsg').textContent=line;return;}
   if(f[0]==='S'){scan={band:f[1],rows:[],scan:f[4]||'full',ch:(f[5]||'all').replace(/;/g,','),prof:f[6]||''};
     setBand(f[1]);setNet(f[2]);setScan(scan.scan);return;}
-  if(f[0]==='R'&&scan){scan.rows.push({label:f[1],ssid:f[2],bssid:f[3],band:f[4],ch:+f[5],rssi:+f[6],known:+f[7]});return;}
+  if(f[0]==='R'&&scan){scan.rows.push({label:f[1],ssid:f[2],bssid:f[3],band:f[4],ch:+f[5],rssi:+f[6],known:+f[7],
+      bw:+f[8]||20,cen:+f[9]||+f[5]});return;}
+  if(f[0]==='N'&&scan){(scan.nb||(scan.nb=[])).push({bssid:f[1],ch:+f[2],rssi:+f[3],bw:+f[4]||20,cen:+f[5]||+f[2]});return;}
   if(f[0]==='E'&&scan){ingest(scan);scan=null;return;}
   // help/list text means the board isn't in data mode yet -> ask again (rate-limited)
   if(Date.now()-lastJ>3000){lastJ=Date.now();send('j');}
@@ -309,10 +333,12 @@ function ingest(s){
     const a=seen[r.label]||(seen[r.label]={b2:null,b5:null});
     const k=r.band==='5'?'b5':'b2';
     if(!a[k]||r.rssi>a[k].rssi) a[k]={rssi:r.rssi,ch:r.ch,ssid:r.ssid};
+    (a.rows||(a.rows=[])).push(r);
   }
   for(const name of Object.keys(seen)) if(!aps[name]) aps[name]={name,color:COLORS[Object.keys(aps).length%COLORS.length],hist:[]};
   for(const a of Object.values(aps)){
     const sv=seen[a.name]; a.b2=sv?sv.b2:null; a.b5=sv?sv.b5:null;
+    a.ssidRows=sv&&sv.rows?sv.rows.slice().sort((x,y)=>x.band.localeCompare(y.band)||x.ssid.localeCompare(y.ssid)):[];
     const best=Math.max(a.b2?a.b2.rssi:-127,a.b5?a.b5.rssi:-127);
     a.best=best>-127?best:null;
     a.hist.push({t:now,v:a.best}); if(a.hist.length>HIST)a.hist.shift();
@@ -339,7 +365,8 @@ function ingest(s){
     const s2=Object.values(aps).filter(a=>a.best!==null).sort((x,y)=>y.best-x.best)[0]
           ||Object.values(others).filter(a=>a.best!==null).sort((x,y)=>y.best-x.best)[0];
     if(s2)focus=s2.key||s2.name; }
-  renderTable(s); renderOther(s); renderFocus(); drawChart();
+  updateRadios(s, now);
+  renderTable(s); renderOther(s); renderFocus(); drawChart(); if(apView==='chan') renderChannels();
   const dt=lastScanT?((now-lastScanT)/1000).toFixed(1)+'s':'–'; lastScanT=now;
   status(`${s.prof?s.prof+' · ':''}${s.scan==='fast'?'Fast':'Full'} · ch ${s.ch} · ${s.rows.length} BSSIDs · every ${dt} · ${new Date().toLocaleTimeString()}`);
 }
@@ -367,6 +394,16 @@ function renderOther(s){
     renderTable(); renderOther(s); renderFocus();
     $('focus').scrollIntoView({behavior:'smooth',block:'start'}); });
 }
+function renderSsids(){             // SSIDs broadcast by the focused AP (My networks only)
+  const a=aps[focus];
+  if(showAll||!a){$('ssidCard').style.display='none';return;}
+  $('ssidCard').style.display='';
+  $('ssidTitle').innerHTML=`<span class="sw" style="background:${a.color}"></span>${a.name} — SSIDs`;
+  $('ssidRows').innerHTML=a.ssidRows.length?a.ssidRows.map(r=>`<tr><td>${r.ssid||'&lt;hidden&gt;'}<br>
+      <span class="dim" style="font-size:12px">${r.bssid}</span></td><td>${r.band==='5'?'5':'2.4'}</td>
+      <td>${r.ch}</td><td class="r" style="color:${col(r.rssi)}">${r.rssi}</td></tr>`).join('')
+    :'<tr><td colspan="4" class="dim">not seen this scan</td></tr>';
+}
 function renderFocus(){
   const a=getFocus(); if(!a)return;
   const unm=!!a.bssid;
@@ -381,12 +418,14 @@ function renderFocus(){
   $('fArrow').textContent=a.best===null?'':arr;
   $('fArrow').style.color=arr==='↑'?'var(--good)':arr==='↓'?'var(--bad)':'var(--dim)';
   drawSeries($('spark'),[a],true);
+  renderSsids(); renderFocusCong();
   beepRate(a.best);
 }
 let apView='plot';
 try{apView=localStorage.getItem('apView2')||'plot';}catch(e){}
 function setView(){[...$('viewSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===apView));
   $('plotCard').style.display=apView==='plot'?'':'none'; $('tableCard').style.display=apView==='table'?'':'none';
+  $('chanCard').style.display=apView==='chan'?'':'none'; if(apView==='chan') renderChannels();
   if(apView==='plot') drawChart();}
 $('viewSeg').onclick=e=>{const v=e.target.dataset.v; if(!v)return; apView=v;
   try{localStorage.setItem('apView2',v);}catch(err){} setView();};
@@ -411,6 +450,119 @@ function drawSeries(cv,series,mini){
     a.hist.forEach((h,i)=>{ if(h.v===null){pen=false;return;} const X=x(i+off),Y=y(h.v);
       pen?g.lineTo(X,Y):g.moveTo(X,Y); pen=true; });
     g.stroke();
+  }
+}
+
+// ---------- channel congestion ----------
+// One "radio" per transmitter: your APs grouped by AP+band; others grouped by channel + BSSID bytes 2-5
+// (one radio broadcasting several SSIDs counts once). Neighbours kept 60 s so fast-mode sweeps still show them.
+let radios={};
+const RADIO_TTL=60000;
+const bandOf=ch=>ch>14?'5':'2';
+function addRadio(key,o,now){const r=radios[key];
+  if(!r||now-r.t>3000||o.rssi>r.rssi) radios[key]={...o,t:now}; else r.t=now;}
+function updateRadios(s,now){
+  for(const r of s.rows){
+    const key=r.known===1?'A:'+r.label+':'+r.band : 'B:'+r.ch+':'+r.bssid.slice(3,14);
+    addRadio(key,{key,band:r.band,ch:r.ch,cen:r.cen,bw:r.bw,rssi:r.rssi,
+      label:r.known===1?r.label:(r.ssid||'?'),ap:r.known===1?r.label:null,mine:r.known>=0},now);
+  }
+  for(const n of (s.nb||[])){
+    const key='B:'+n.ch+':'+n.bssid.slice(3,14);
+    addRadio(key,{key,band:bandOf(n.ch),ch:n.ch,cen:n.cen,bw:n.bw,rssi:n.rssi,label:'',ap:null,mine:false},now);
+  }
+  for(const k of Object.keys(radios)) if(now-radios[k].t>RADIO_TTL) delete radios[k];
+}
+const half=bw=>bw/10;                                   // half-width in channel numbers (5 MHz steps)
+function overlap(c1,bw1,c2,bw2){                        // fraction of radio 1's spectrum shared with radio 2
+  const a=Math.max(c1-half(bw1),c2-half(bw2)), b=Math.min(c1+half(bw1),c2+half(bw2));
+  return Math.max(0,b-a)/(2*half(bw1));
+}
+const mw=d=>Math.pow(10,d/10), dbm=m=>m>0?10*Math.log10(m):-120;
+function interferers(self,cen,bw){                     // who overlaps a radio placed at cen/bw
+  const list=[];
+  for(const r of Object.values(radios)){
+    if(r.band!==self.band||r.key===self.key) continue;
+    const f=overlap(cen,bw,r.cen,r.bw); if(f<=0) continue;
+    list.push({r,f,eff:r.rssi+10*Math.log10(f)});
+  }
+  return list.sort((x,y)=>y.eff-x.eff);
+}
+const lvl=d=>d>-70?['busy','var(--bad)']:d>-82?['moderate','var(--ok)']:['clear','var(--good)'];
+const CAND5={20:[36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165],
+             40:[38,46,54,62,102,110,118,126,134,142,151,159],80:[42,58,106,122,138,155],160:[50,114]};
+function analyse(self){
+  const L=interferers(self,self.cen,self.bw), m=L.reduce((t,x)=>t+mw(x.eff),0);
+  const co=L.filter(x=>x.f>=0.99), adj=L.filter(x=>x.f<0.99);
+  const cands=(self.band==='2'?[1,6,11]:(CAND5[self.bw]||CAND5[20])).map(c=>{
+    const l=interferers(self,c,self.bw); return {c,d:dbm(l.reduce((t,x)=>t+mw(x.eff),0)),n:l.length};})
+    .sort((a,b)=>a.d-b.d);
+  return {L,co,adj,d:dbm(m),cands};
+}
+function radioOfFocus(band){ const a=aps[focus]; return a?radios['A:'+a.name+':'+band]:null; }
+function congLine(self){
+  const A=analyse(self), [w,c]=lvl(A.d);
+  const mine=A.L.filter(x=>x.r.mine).length, oth=A.L.length-mine;
+  const strongest=A.L[0]?`, loudest ${A.L[0].r.ap||A.L[0].r.label||'neighbour'} ${A.L[0].r.rssi} (ch${A.L[0].r.ch})`:'';
+  const ccCode=self.bw>20?`${self.bw} MHz centred ${self.cen}`:'20 MHz';
+  let best=A.cands[0], sug='';
+  if(best&&best.c!==(self.band==='2'?self.ch:self.cen)&&best.d<A.d-3)
+    sug=` · <b>try ${self.band==='2'?'ch '+best.c:(self.bw>20?'block centred '+best.c:'ch '+best.c)}</b> (${lvl(best.d)[0]})`;
+  return `<span style="color:${c};font-weight:600">${w}</span> · ch${self.ch} ${ccCode} · `+
+    `${A.co.length} same-channel, ${A.adj.length} overlapping (${mine} yours, ${oth} others)${strongest}${sug}`;
+}
+function renderFocusCong(){
+  const a=aps[focus]; if(!a){$('fCong').innerHTML='';return;}
+  const parts=[]; for(const b of ['2','5']){ const r=radioOfFocus(b); if(!r)continue;
+    const [w,c]=lvl(analyse(r).d); parts.push(`${b==='2'?'2.4':'5'} ch${r.ch}: <span style="color:${c}">${w}</span>`); }
+  $('fCong').innerHTML=parts.length?'Channel '+parts.join(' · ')+' <span class="dim">›</span>':'';
+}
+$('fCong').onclick=()=>{apView='chan'; try{localStorage.setItem('apView2','chan');}catch(e){} setView();
+  $('chanCard').scrollIntoView({behavior:'smooth',block:'start'});};
+function renderChannels(){
+  const now=Date.now();
+  for(const [band,cv,box] of [['2',$('sp24'),'cong24'],['5',$('sp5'),'cong5']]){
+    drawSpectrum(cv,band);
+    const r=radioOfFocus(band), a=aps[focus];
+    $(box).innerHTML=!a?'<span class="dim">Focus one of your APs to analyse its channel.</span>'
+      : r?`<b>${a.name}</b>: `+congLine(r)+candLine(r)
+      : `<span class="dim">${a.name} not seen on ${band==='2'?'2.4':'5'} GHz.</span>`;
+  }
+  const cnt=Object.values(radios).filter(r=>!r.mine).length;
+  $('chanNote').textContent=`${Object.keys(radios).length} transmitters (${cnt} not yours), kept for 60 s. `+
+    `Shows who shares the channel and how loud — not how busy they are.`+(showAll?'':'');
+}
+function candLine(self){
+  const A=analyse(self); if(!A.cands.length) return '';
+  return '<br><span class="dim">'+(self.band==='2'?'1 / 6 / 11: ':'quietest options: ')+
+    A.cands.slice(0,self.band==='2'?3:4).sort((x,y)=>self.band==='2'?x.c-y.c:0)
+      .map(c=>`${c.c} <span style="color:${lvl(c.d)[1]}">${lvl(c.d)[0]}</span>`).join(' · ')+'</span>';
+}
+function drawSpectrum(cv,band){
+  if(!cv.dataset.h) cv.dataset.h=cv.getAttribute('height');
+  const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=+cv.dataset.h;
+  cv.style.height=H+'px'; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  const g=cv.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,W,H);
+  const lo=-95,hi=-30,L=28,B=16,T=8, y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  // x axis: 2.4 = channels -1..15; 5 GHz = three segments with gaps
+  const segs=band==='2'?[[-1,15]]:[[34,66],[98,146],[147,167]];
+  const span=segs.reduce((t,[a,b])=>t+(b-a),0), gap=8, usable=W-L-2-gap*(segs.length-1);
+  const x=c=>{let off=L; for(const [a,b] of segs){const w=(b-a)/span*usable;
+      if(c<=b){return off+(Math.max(c,a)-a)/(b-a)*w;} off+=w+gap;} return W-2;};
+  g.font='10px system-ui'; g.fillStyle='#8a91a0';
+  for(const v of [-40,-60,-80]){g.fillText(v,2,y(v)+3);g.strokeStyle='#2a2f3a';g.beginPath();g.moveTo(L,y(v));g.lineTo(W,y(v));g.stroke();}
+  const ticks=band==='2'?[1,2,3,4,5,6,7,8,9,10,11,12,13]:[36,44,52,60,100,108,116,124,132,140,149,157,165];
+  g.textAlign='center'; for(const c of ticks) g.fillText(c,x(c),H-3); g.textAlign='left';
+  const f=aps[focus], list=Object.values(radios).filter(r=>r.band===band)
+    .sort((a,b)=>(a.ap===(f&&f.name))-(b.ap===(f&&f.name))||a.mine-b.mine);   // focus drawn last (on top)
+  for(const r of list){
+    const isF=f&&r.ap===f.name, col=isF?'#4da3ff':r.mine?'#2ecc71':'#8a91a0';
+    const x0=x(r.cen-half(r.bw)), x1=x(r.cen+half(r.bw)), yt=y(Math.max(lo,Math.min(hi,r.rssi))), yb=y(lo);
+    const sh=(x1-x0)*0.18;
+    g.beginPath(); g.moveTo(x0,yb); g.bezierCurveTo(x0+sh,yt,x0+sh,yt,(x0+x1)/2,yt);
+    g.bezierCurveTo(x1-sh,yt,x1-sh,yt,x1,yb);
+    g.fillStyle=col+(isF?'55':r.mine?'33':'22'); g.fill(); g.strokeStyle=col; g.lineWidth=isF?2.5:1.2; g.stroke();
+    if(r.mine&&r.ap){g.fillStyle=col;g.textAlign='center';g.fillText(r.ap.slice(0,9),(x0+x1)/2,yt-3);g.textAlign='left';}
   }
 }
 
