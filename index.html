@@ -38,12 +38,14 @@
   label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px}
   .row{display:flex;gap:8px;align-items:center}
   #cfgMsg{font-size:12px;margin-top:8px;color:var(--dim)}
+  .bleOnly{display:none} body.ble .bleOnly{display:block} body.ble .wifiOnly{display:none!important}
+  tr.stale td{opacity:.45}
   #legend span{margin-right:12px;font-size:12px;white-space:nowrap}
 </style>
 </head>
 <body>
 <header>
-  <h1><span id="hName">No device</span> <span style="font-size:11px;color:#8a91a0">v16</span></h1>
+  <h1><span id="hName">No device</span> <span style="font-size:11px;color:#8a91a0">v18</span></h1>
   <button id="btnConn">Connect</button>
   <button id="btnSound">🔇</button>
   <button id="btnCfg">⚙</button>
@@ -56,7 +58,8 @@
 </div>
 <div id="status">Not connected. Use Bluefy on iPhone, or Chrome/Edge on a Mac.</div>
 
-<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+<div class="seg" id="radioSeg" style="margin-top:10px"><button data-v="wifi" class="on">Wi‑Fi</button><button data-v="ble">BLE</button></div>
+<div class="wifiOnly" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
   <div class="seg" id="bandSeg">
     <button data-c="0" class="on">Both</button><button data-c="2">2.4</button><button data-c="5">5</button>
   </div>
@@ -73,6 +76,8 @@
     <input id="addName" placeholder="Name" style="flex:1"><button id="btnAdd">Add</button></div>
   <label>APs — one per line:  pattern | name</label>
   <textarea id="taAps" spellcheck="false"></textarea>
+  <label>BLE devices — one per line:  address | name</label>
+  <textarea id="taBle" spellcheck="false" style="min-height:60px"></textarea>
   <label>My SSIDs — one per line</label>
   <textarea id="taSsids" spellcheck="false" style="min-height:80px"></textarea>
   <label>Save as profile</label>
@@ -88,6 +93,10 @@
   <label>Device name (Bluetooth) — board restarts after renaming</label>
   <div class="row"><input id="devName" placeholder="Scanner1" maxlength="20"><button id="btnName">Rename</button></div>
   <div id="cfgMsg"></div>
+  <label style="margin-top:16px">Page files backup</label>
+  <div class="dim" style="font-size:12px;margin-bottom:6px">The scanner keeps a copy of this page and hosting
+    instructions. Files mode makes it a temporary Wi‑Fi network you can download them from.</div>
+  <button id="btnFiles">Start Files mode…</button>
   <label style="margin-top:16px">About</label>
   <div id="about" style="font-size:12px;line-height:1.6" class="dim"></div>
 </div>
@@ -102,14 +111,23 @@
   <div style="height:60px;position:relative"><canvas id="spark" height="60" style="position:absolute;inset:0;height:60px;width:100%"></canvas></div>
 </div>
 
-<div class="row" style="justify-content:flex-end;margin-top:10px">
+<div class="card bleOnly" id="bleCard" style="padding:8px">
+  <div class="row" style="flex-wrap:wrap;margin-bottom:6px">
+    <div class="seg" id="bleShowSeg"><button data-v="all" class="on">All devices</button><button data-v="mine">My devices</button></div>
+    <button id="bleHide" class="on">Hide phones/PCs</button>
+    <select id="bleMin" style="width:auto"><option value="-100">any signal</option><option value="-90">> −90</option>
+      <option value="-80" selected>> −80</option><option value="-70">> −70</option></select></div>
+  <table><thead><tr><th>Device</th><th class="r">dBm</th><th class="r">seen</th></tr></thead><tbody id="bleRows"></tbody></table>
+  <div id="bleNote" class="dim" style="font-size:11px;margin-top:6px"></div>
+</div>
+<div class="row wifiOnly" style="justify-content:flex-end;margin-top:10px">
   <div class="seg" id="viewSeg"><button data-v="plot">Plot</button><button data-v="table">Table</button><button data-v="chan">Channels</button></div></div>
-<div class="card" id="plotCard">
+<div class="card wifiOnly" id="plotCard">
   <div style="height:190px;position:relative"><canvas id="chart" height="190" style="position:absolute;inset:0;height:190px;width:100%"></canvas></div>
   <div id="legend" style="margin-top:6px"></div>
 </div>
 
-<div class="card" id="chanCard" style="display:none">
+<div class="card wifiOnly" id="chanCard" style="display:none">
   <div class="row"><b style="flex:1">2.4 GHz</b><span class="dim" style="font-size:11px">
     <span class="sw" style="background:#4da3ff"></span>focus <span class="sw" style="background:#2ecc71"></span>your APs
     <span class="sw" style="background:#8a91a0"></span>others</span></div>
@@ -120,15 +138,15 @@
   <div id="cong5" style="font-size:13px;margin-top:6px"></div>
   <div id="chanNote" class="dim" style="font-size:11px;margin-top:8px"></div>
 </div>
-<div class="card" id="tableCard" style="padding:4px 8px">
+<div class="card wifiOnly" id="tableCard" style="padding:4px 8px">
   <table id="apTable"><thead><tr><th>AP</th><th>2.4 GHz</th><th>5 GHz</th><th style="width:28%"></th></tr></thead>
   <tbody id="rows"></tbody></table>
 </div>
-<div class="card" id="ssidCard" style="padding:4px 8px;display:none">
+<div class="card wifiOnly" id="ssidCard" style="padding:4px 8px;display:none">
   <table><thead><tr><th id="ssidTitle">SSIDs</th><th>Band</th><th>Ch</th><th class="r">dBm</th></tr></thead>
   <tbody id="ssidRows"></tbody></table>
 </div>
-<div class="card" id="otherCard" style="padding:4px 8px;display:none">
+<div class="card wifiOnly" id="otherCard" style="padding:4px 8px;display:none">
   <table><thead><tr><th>Unmapped / other</th><th>Band</th><th>Ch</th><th class="r">dBm</th></tr></thead>
   <tbody id="other"></tbody></table>
 </div>
@@ -140,17 +158,20 @@ if('serviceWorker' in navigator && window.isSecureContext && location.protocol!=
     .then(()=>{offlineState='saved ✓';renderAbout();})
     .catch(()=>{offlineState='not available';renderAbout();});
 } else offlineState=location.protocol==='file:'?'n/a (opened as file)':'not supported in this browser';
-const PAGE_VERSION='16', PAGE_DATE='2026-12-09';
+const PAGE_VERSION='18', PAGE_DATE='2026-12-13';
 let fwInfo=null;
 function renderAbout(){
   $('about').innerHTML=`Page v${PAGE_VERSION} · ${PAGE_DATE} · offline copy: ${offlineState}<br>`+
-    (fwInfo?`Firmware v${fwInfo.v} · built ${fwInfo.b}<br>Device ${$('hName').textContent} · MAC ${fwInfo.mac}`:'Firmware: connect to read');}
+    (fwInfo?`Firmware v${fwInfo.v} · built ${fwInfo.b}<br>Device ${$('hName').textContent} · MAC ${fwInfo.mac}`+
+      (fwInfo.pg?`<br>Page copy stored on device: v${fwInfo.pg}${fwInfo.pg!==PAGE_VERSION?' (differs from this page)':''}`:'')
+     :'Firmware: connect to read');}
 const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',
       TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const GOOD=-65, OK=-75, HIST=120;
 const COLORS=['#4da3ff','#2ecc71','#f5a623','#e056fd','#00d2d3','#ff6b6b','#c8d6e5','#feca57'];
 let others={};
-const getFocus=()=>aps[focus]||others[focus];
+const getFocus=()=>aps[focus]||others[focus]||bles[focus];
+let bles={}, bleBatch=null, radioMode='wifi', bleShow='all', bleHidePhones=true;
 let lastScanT=0, lastJ=0, rxChar=null, dev=null, buf='', scan=null, aps={}, focus=null, showAll=false;
 const $=id=>document.getElementById(id);
 const col=r=>r>GOOD?'var(--good)':r>OK?'var(--ok)':'var(--bad)';
@@ -174,6 +195,7 @@ $('btnConn').onclick=async()=>{
     $('hName').textContent=dev.name||'Scanner';
     status('Connected to '+dev.name+' — waiting for first scan…');
     await send('j'); await send('0'); send('@GET\n'); send('@LIST\n');
+    if(radioMode==='ble') send('@SCAN BLE\n');
   }catch(err){status('Error: '+err.message);}
 };
 let wq=Promise.resolve();            // serialize GATT writes (concurrent writes throw)
@@ -200,6 +222,10 @@ function onData(chunk){
 function parse(line){
   const f=line.split(',');
   if(f[0]==='C'){onCfg(f);return;}
+  if(f[0]==='BS'){bleBatch=[];return;}
+  if(f[0]==='BD'&&bleBatch){bleBatch.push({addr:f[1],atype:+f[2],rssi:+f[3],age:+f[4],mfr:f[5]||'',svc:f[6]||'',
+      adv:f[7]||'',saved:f.slice(8).join(',')});return;}
+  if(f[0]==='BE'&&bleBatch){ingestBle(bleBatch);bleBatch=null;return;}
   if(line[0]==='#'){$('cfgMsg').textContent=line;return;}
   if(f[0]==='S'){scan={band:f[1],rows:[],scan:f[4]||'full',ch:(f[5]||'all').replace(/;/g,','),prof:f[6]||''};
     setBand(f[1]);setNet(f[2]);setScan(scan.scan);return;}
@@ -216,13 +242,15 @@ let cfgIn=null;
 $('btnCfg').onclick=()=>{const c=$('cfgCard');c.style.display=c.style.display?'':'none';};
 function onCfg(f){
   const k=f[1];
-  if(k==='BEGIN'){cfgIn={prof:f[2]||'',ssids:[],aps:[]};}
+  if(k==='BEGIN'){cfgIn={prof:f[2]||'',ssids:[],aps:[],ble:[]};}
+  else if(k==='D'&&cfgIn){cfgIn.ble.push(f[2]+' | '+f.slice(3).join(','));}
   else if(k==='S'&&cfgIn){cfgIn.ssids.push(f.slice(2).join(','));}
   else if(k==='A'&&cfgIn){cfgIn.aps.push(f[2]+' | '+f.slice(3).join(','));}
   else if(k==='END'&&cfgIn){$('taSsids').value=cfgIn.ssids.join('\n');$('taAps').value=cfgIn.aps.join('\n');
+    $('taBle').value=cfgIn.ble.join('\n');
     $('profName').value=cfgIn.prof; aps={}; focus=null; cfgIn=null;}
   else if(k==='N'){$('devName').value=f[2]||''; if(f[2]) $('hName').textContent=f[2]; renderAbout();}
-  else if(k==='V'){fwInfo={v:f[2]||'?',b:f[3]||'?',mac:f[4]||'?'}; renderAbout();}
+  else if(k==='V'){fwInfo={v:f[2]||'?',b:f[3]||'?',mac:f[4]||'?',pg:f[5]||''}; renderAbout();}
   else if(k==='X'){onDump(f);}
   else if(k==='P'){const list=(f[2]||'').split(';').filter(x=>x), cur=f[3]||''; boardCur=cur;
     $('profSel').innerHTML=(list.length?list:['(none saved)']).map(n=>`<option ${n===cur?'selected':''}>${n}</option>`).join('');}
@@ -230,7 +258,15 @@ function onCfg(f){
     $('cfgMsg').style.color=k==='OK'?'var(--good)':'var(--bad)';}
 }
 const patOk=p=>/^([0-9A-F?]{2}:){5}[0-9A-F?]{2}$/.test(p);
-$('btnAdd').onclick=()=>{const p=$('addPat').value.trim().toUpperCase(), n=$('addName').value.trim();
+const bleAddrOk=a=>/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(a);
+$('btnAdd').onclick=()=>{
+  if(radioMode==='ble'){ const a=$('addPat').value.trim().toLowerCase(), n=$('addName').value.trim().replace(/[,|]/g,' ');
+    if(!bleAddrOk(a)){msg('⚠ BLE address must look like a4:c1:38:12:34:56');return;}
+    if(!n){msg('⚠ enter a name');return;}
+    const lines=$('taBle').value.split('\n').map(x=>x.trim()).filter(x=>x&&!x.toLowerCase().startsWith(a));
+    lines.push(a+' | '+n); $('taBle').value=lines.join('\n'); $('addPat').value='';$('addName').value='';
+    msg('Added — tap "Save to board" to keep it.'); return; }
+  const p=$('addPat').value.trim().toUpperCase(), n=$('addName').value.trim();
   if(!patOk(p)){$('cfgMsg').textContent='⚠ pattern must look like ??:A7:F1:FC:9B:??';return;}
   if(!n){$('cfgMsg').textContent='⚠ enter a name';return;}
   $('taAps').value=($('taAps').value.trim()+'\n'+p+' | '+n).trim(); $('addPat').value='';$('addName').value='';
@@ -241,24 +277,28 @@ $('btnSave').onclick=()=>{
   const ssids=$('taSsids').value.split('\n').map(x=>x.trim()).filter(x=>x);
   const apl=$('taAps').value.split('\n').map(x=>x.trim()).filter(x=>x);
   for(const l of apl){const p=l.split('|')[0].trim().toUpperCase(); if(!patOk(p)){$('cfgMsg').textContent='⚠ bad pattern: '+p;return;}}
+  const bl=$('taBle').value.split('\n').map(x=>x.trim()).filter(x=>x);
+  for(const l of bl){const a=l.split('|')[0].trim().toLowerCase(); if(!bleAddrOk(a)){msg('⚠ bad BLE address: '+a,'var(--bad)');return;}}
   if(!rxChar){$('cfgMsg').textContent='⚠ not connected';return;}
   $('cfgMsg').style.color='var(--dim)';$('cfgMsg').textContent='Saving…';
-  send('@BEGIN '+name+'\n'); ssids.forEach(x=>send('@S '+x+'\n')); apl.forEach(x=>send('@A '+x+'\n')); send('@END\n');
+  send('@BEGIN '+name+'\n'); ssids.forEach(x=>send('@S '+x+'\n')); apl.forEach(x=>send('@A '+x+'\n'));
+  bl.forEach(x=>send('@D '+x+'\n')); send('@END\n');
 };
 // ---------- export / import (all profiles) ----------
 let boardCur='', dump=null, dumpCur=null, exportText='';
 const msg=(t,c)=>{$('cfgMsg').textContent=t;$('cfgMsg').style.color=c||'var(--dim)';};
 function onDump(f){
   const k=f[2];
-  if(k==='BEGIN'){dumpCur={name:f[3]||'',ss:[],ap:[]};}
+  if(k==='BEGIN'){dumpCur={name:f[3]||'',ss:[],ap:[],bl:[]};}
+  else if(k==='D'&&dumpCur){dumpCur.bl.push(f[3]+' | '+f.slice(4).join(','));}
   else if(k==='S'&&dumpCur){dumpCur.ss.push(f.slice(3).join(','));}
   else if(k==='A'&&dumpCur){dumpCur.ap.push(f[3]+' | '+f.slice(4).join(','));}
   else if(k==='END'&&dumpCur){dump.push(dumpCur);dumpCur=null;}
   else if(k==='DONE'&&dump){
     const d=new Date().toISOString().slice(0,10);
     exportText=`# WiFiScan profiles — exported ${d} from ${$('hName').textContent}\n`+
-      `# [Profile]  /  S <ssid>  /  A <bssid pattern> | <name>\n`+
-      dump.map(p=>`\n[${p.name}]\n`+p.ss.map(x=>'S '+x).join('\n')+(p.ss.length?'\n':'')+p.ap.map(x=>'A '+x).join('\n')).join('\n')+'\n';
+      `# [Profile]  /  S <ssid>  /  A <bssid pattern> | <name>  /  D <ble address> | <name>\n`+
+      dump.map(p=>`\n[${p.name}]\n`+[...p.ss.map(x=>'S '+x),...p.ap.map(x=>'A '+x),...p.bl.map(x=>'D '+x)].join('\n')).join('\n')+'\n';
     msg(`✓ ${dump.length} profile(s) read — tap "Share file" to save`,'var(--good)');
     $('btnExport').textContent='Share file'; $('btnExport').classList.add('on'); dump=null;
   }
@@ -283,9 +323,10 @@ async function deliver(text){                      // runs inside a tap, so shar
 function parseExport(t){
   const profs=[]; let cur=null;
   for(const raw of t.split(/\r?\n/)){ const l=raw.trim(); if(!l||l[0]==='#')continue;
-    const m=l.match(/^\[(.+)\]$/); if(m){cur={name:m[1].trim().replace(/[,;|]/g,' '),ss:[],ap:[]};profs.push(cur);continue;}
+    const m=l.match(/^\[(.+)\]$/); if(m){cur={name:m[1].trim().replace(/[,;|]/g,' '),ss:[],ap:[],bl:[]};profs.push(cur);continue;}
     if(!cur)continue;
-    if(/^S\s/.test(l)) cur.ss.push(l.slice(2).trim()); else if(/^A\s/.test(l)) cur.ap.push(l.slice(2).trim()); }
+    if(/^S\s/.test(l)) cur.ss.push(l.slice(2).trim()); else if(/^A\s/.test(l)) cur.ap.push(l.slice(2).trim());
+    else if(/^D\s/.test(l)) cur.bl.push(l.slice(2).trim()); }
   return profs;
 }
 $('btnImpShow').onclick=()=>{const b=$('impBox'); b.style.display=b.style.display?'':'none';};
@@ -301,16 +342,21 @@ $('btnImport').onclick=()=>{
   if(!rxChar){msg('⚠ not connected');return;}
   const keep=boardCur;
   profs.forEach(p=>{send('@BEGIN '+p.name+'\n'); p.ss.forEach(x=>send('@S '+x+'\n'));
-    p.ap.forEach(x=>send('@A '+x+'\n')); send('@END\n');});
+    p.ap.forEach(x=>send('@A '+x+'\n')); p.bl.forEach(x=>send('@D '+x+'\n')); send('@END\n');});
   if(keep&&keep!=='(none)') send('@USE '+keep+'\n');
   msg(`Importing ${profs.length} profile(s)… existing profiles with the same name are replaced`);
 };
 
+let filesArm=0;
+$('btnFiles').onclick=()=>{ if(!rxChar){msg('⚠ not connected');return;}
+  if(Date.now()-filesArm>4000){filesArm=Date.now();$('btnFiles').textContent='Tap again to start (stops scanning)';return;}
+  filesArm=0; $('btnFiles').textContent='Start Files mode…'; send('@FILES\n');
+  msg('Files mode: join Wi‑Fi "WiFiScan-Files", open http://192.168.4.1 — press RST on the scanner when done.','var(--good)'); };
 $('btnName').onclick=()=>{const n=$('devName').value.trim().replace(/[^A-Za-z0-9_-]/g,'');
   if(!n){$('cfgMsg').textContent='⚠ letters, digits, - and _ only';return;}
   if(!rxChar){$('cfgMsg').textContent='⚠ not connected';return;}
   send('@NAME '+n+'\n');};
-$('btnNew').onclick=()=>{ $('taAps').value=''; $('taSsids').value=''; $('profName').value='';
+$('btnNew').onclick=()=>{ $('taAps').value=''; $('taSsids').value=''; $('taBle').value=''; $('profName').value='';
   $('profName').focus(); msg('New profile: add APs (tap a network → Name this AP), enter a profile name, then Save to board.'); };
 $('btnUse').onclick=()=>{const n=$('profSel').value; if(n&&n[0]!=='(') send('@USE '+n+'\n');};
 let delArm=0;   // two-tap delete (some in-app browsers block confirm())
@@ -318,7 +364,11 @@ $('btnDel').onclick=()=>{const n=$('profSel').value; if(!n||n[0]==='(')return;
   if(Date.now()-delArm<3000){send('@DEL '+n+'\n');delArm=0;$('btnDel').textContent='Delete';return;}
   delArm=Date.now();$('btnDel').textContent='Sure?';setTimeout(()=>{$('btnDel').textContent='Delete';},3000);};
 
-$('fAdd').onclick=()=>{ const a=getFocus(); if(!a||!a.bssid)return;
+$('fAdd').onclick=()=>{ const a=getFocus(); if(!a)return;
+  if(a.ble){ $('addPat').value=a.addr; $('addName').value=a.saved||'';
+    $('cfgCard').style.display=''; window.scrollTo({top:0,behavior:'smooth'}); $('addName').focus();
+    msg('Type a name, tap Add, then Save to board.'); return; }
+  if(!a.bssid)return;
   const b=a.bssid.split(':'); $('addPat').value=['??',b[1],b[2],b[3],b[4],'??'].join(':');
   if(a.ssid){ const ss=$('taSsids').value.split('\n').map(x=>x.trim()).filter(x=>x);
     if(!ss.includes(a.ssid)){ ss.push(a.ssid); $('taSsids').value=ss.join('\n'); } }
@@ -406,6 +456,19 @@ function renderSsids(){             // SSIDs broadcast by the focused AP (My net
 }
 function renderFocus(){
   const a=getFocus(); if(!a)return;
+  if(a.ble){
+    $('fName').innerHTML=a.saved||a.adv?`${a.saved||a.adv}`+(a.saved?'':' <span class="dim" style="font-size:12px;font-weight:400">unnamed</span>')
+      :`${bleType(a)} <span class="dim" style="font-size:12px;font-weight:400">unnamed</span>`;
+    $('fMeta').textContent=[bleType(a),a.addr,a.age<2000?'live':`seen ${Math.round(a.age/1000)} s ago`].join('  ·  ');
+    $('fAddRow').style.display=''; $('fAdd').textContent=a.saved?'Rename this device…':'Name this device…';
+    $('fCong').innerHTML='';
+    $('fRssi').textContent=a.best??'--'; $('fRssi').style.color=a.best===null?'var(--dim)':col(a.best);
+    let arr='→'; if(a.emaS!==null&&a.emaL!==null){const d=a.emaS-a.emaL; arr=d>3?'↑':d<-3?'↓':'→';}
+    $('fArrow').textContent=a.best===null?'':arr;
+    $('fArrow').style.color=arr==='↑'?'var(--good)':arr==='↓'?'var(--bad)':'var(--dim)';
+    drawSeries($('spark'),[a],true); beepRate(a.best); return;
+  }
+  $('fAdd').textContent='Name this AP…';
   const unm=!!a.bssid;
   $('fName').innerHTML=unm?`${a.name} <span class="dim" style="font-size:12px;font-weight:400">unmapped</span>`
                           :`<span class="sw" style="background:${a.color}"></span>${a.name}`;
@@ -565,6 +628,67 @@ function drawSpectrum(cv,band){
     if(r.mine&&r.ap){g.fillStyle=col;g.textAlign='center';g.fillText(r.ap.slice(0,9),(x0+x1)/2,yt-3);g.textAlign='left';}
   }
 }
+
+// ---------- BLE devices ----------
+const MAKERS={'004c':'Apple','0006':'Microsoft','0075':'Samsung','00e0':'Google','0087':'Garmin','0157':'Huami/Amazfit',
+  '038f':'Xiaomi','0969':'SwitchBot','ec88':'Govee','0499':'Ruuvi','0059':'Nordic','02e5':'Espressif','0171':'Amazon',
+  '0002':'Intel','000f':'Broadcom','001d':'Qualcomm','0131':'Cypress','0078':'Nike','0310':'SGL Italia','067c':'Tile',
+  '0822':'Adafruit','00d2':'Dialog','0001':'Nokia','0046':'MediaTek'};
+const SERVICES={'180d':'Heart rate','180f':'Battery','181a':'Environment sensor','1809':'Thermometer','1816':'Cycling',
+  '1812':'HID (keyboard/mouse)','fcd2':'BTHome sensor','feaa':'Eddystone beacon','fd6f':'Exposure notification',
+  'fe9f':'Google','fee0':'Xiaomi band','fe95':'Xiaomi','feed':'Tile','feec':'Tile','fd5a':'Samsung','fe2c':'Google Fast Pair',
+  '181c':'User data','1826':'Fitness machine','fef3':'Google'};
+const PHONEY=new Set(['004c','0006','0075','00e0']);           // phones, computers, watches, earbuds
+function bleType(d){ return SERVICES[d.svc]||MAKERS[d.mfr]||(d.mfr?'maker '+d.mfr:'')||(d.atype===1?'random address':'unknown'); }
+function ingestBle(list){
+  const now=Date.now(), seen=new Set();
+  for(const r of list){ const key='D:'+r.addr; seen.add(key);
+    const d=bles[key]||(bles[key]={key,ble:true,addr:r.addr,color:'#4da3ff',hist:[],sm:null});
+    Object.assign(d,{atype:r.atype,age:r.age,mfr:r.mfr,svc:r.svc,adv:r.adv||d.adv||'',saved:r.saved});
+    const fresh=r.age<2500;
+    if(fresh) d.sm=d.sm===null?r.rssi:Math.round(0.6*d.sm+0.4*r.rssi);
+    d.best=r.age<5000?d.sm:null; d.name=d.saved||d.adv||bleType(d); }
+  for(const d of Object.values(bles)){
+    if(!seen.has(d.key)){d.age=(d.age||0)+1000; if(d.age>5000)d.best=null;}
+    d.hist.push({t:now,v:d.best}); if(d.hist.length>HIST)d.hist.shift();
+    const v=d.hist.filter(h=>h.v!==null).map(h=>h.v); d.emaS=avg(v.slice(-3)); d.emaL=avg(v.slice(-10));
+    if(d.age>120000&&focus!==d.key) delete bles[d.key];
+  }
+  if(radioMode==='ble'){
+    if(!focus||!bles[focus]){ const s=Object.values(bles).filter(bleVisible).sort((a,b)=>(b.best??-200)-(a.best??-200))[0];
+      if(s) setBleFocus(s.key); }
+    renderBle(); renderFocus();
+    status(`BLE · ${Object.values(bles).filter(d=>d.age<10000).length} devices heard · ${new Date().toLocaleTimeString()}`);
+  }
+}
+function bleVisible(d){
+  if(bleShow==='mine'&&!d.saved) return false;
+  if(bleHidePhones&&!d.saved&&PHONEY.has(d.mfr)) return false;
+  return (d.sm??-200)>=+$('bleMin').value||d.saved;
+}
+function setBleFocus(key){ focus=key; const d=bles[key]; if(d) send('@BLEFOCUS '+d.addr+'\n'); }
+function renderBle(){
+  const all=Object.values(bles), list=all.filter(bleVisible).sort((a,b)=>(b.best??-200)-(a.best??-200)||(b.sm??-200)-(a.sm??-200));
+  $('bleRows').innerHTML=list.map(d=>`<tr data-k="${d.key}" class="${d.key===focus?'sel':''} ${d.age>10000?'stale':''}">
+    <td>${d.saved?'<b>'+d.saved+'</b>':(d.adv||'<span class="dim">'+bleType(d)+'</span>')}<br>
+      <span class="dim" style="font-size:12px">${d.saved||d.adv?bleType(d)+' · ':''}${d.addr}</span></td>
+    <td class="r" style="color:${d.sm===null?'var(--dim)':col(d.sm)}">${d.sm??'–'}</td>
+    <td class="r dim" style="font-size:12px">${d.age<2000?'now':Math.round(d.age/1000)+' s'}</td></tr>`).join('')
+    ||'<tr><td colspan="3" class="dim">No devices match the filters yet.</td></tr>';
+  [...$('bleRows').children].forEach(tr=>{ if(tr.dataset.k) tr.onclick=()=>{ setBleFocus(tr.dataset.k); renderBle(); renderFocus();
+    $('focus').scrollIntoView({behavior:'smooth',block:'start'}); }; });
+  const hidden=all.length-list.length;
+  $('bleNote').textContent=`${list.length} shown, ${hidden} hidden by filters. Devices connected to a hub or app often stop advertising and won't appear.`;
+}
+$('radioSeg').onclick=e=>{ const v=e.target.dataset.v; if(!v||v===radioMode)return; radioMode=v;
+  [...$('radioSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  document.body.classList.toggle('ble',v==='ble'); focus=null;
+  send(v==='ble'?'@SCAN BLE\n':'@SCAN WIFI\n');
+  if(v==='ble'){ status('BLE · listening…'); renderBle(); } else status('Wi‑Fi · resuming scans…'); };
+$('bleShowSeg').onclick=e=>{ const v=e.target.dataset.v; if(!v)return; bleShow=v;
+  [...$('bleShowSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v)); renderBle(); };
+$('bleHide').onclick=()=>{ bleHidePhones=!bleHidePhones; $('bleHide').classList.toggle('on',bleHidePhones); renderBle(); };
+$('bleMin').onchange=()=>renderBle();
 
 // ---------- sound: Geiger-style clicks, faster when stronger ----------
 let actx=null, soundOn=false, clickTimer=null, curGap=1000;
