@@ -1,9 +1,9 @@
 // WiFiScan offline cache: serve the saved page instantly, refresh it in the background.
-const CACHE = 'wifiscan-v1';
+const CACHE = 'wifiscan-v2';
 const PAGE = './';
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll([PAGE, './index.html'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll([PAGE, './index.html', './guide.html'])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))

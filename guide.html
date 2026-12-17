@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WiFi Scanner — User guide</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--txt:#e7e9ee;--dim:#8a91a0}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 -apple-system,system-ui,sans-serif;padding:12px 12px 40px}
+main{max-width:680px;margin:0 auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+h1{font-size:24px;margin:0} h2{font-size:17px;margin:14px 0 6px;padding-bottom:3px;border-bottom:1px solid var(--line)}
+h2:first-child{margin-top:0} p{margin:0 0 8px} ul,ol{margin:0 0 8px;padding-left:20px} li{margin:0 0 3px}
+table{border-collapse:collapse;width:100%;margin:2px 0 10px;font-size:14px}
+td,th{border:1px solid var(--line);padding:5px 7px;vertical-align:top;text-align:left}
+td:first-child{font-weight:600;white-space:nowrap}
+code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:#0f1115;padding:1px 4px;border-radius:4px}
+.small{font-size:13px;color:var(--dim)}
+.dots span{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.cols{display:flex;gap:14px;flex-wrap:wrap} .cols>div{flex:1;min-width:200px}
+td[style*="1a8f4c"]{color:#2ecc71!important} td[style*="c07800"]{color:#f5a623!important} td[style*="c0392b"]{color:#e74c3c!important}
+a{color:#4da3ff}
+</style></head><body><main>
+
+
+
+<section>
+  <div class="cols">
+    <div style="flex:1.35">
+      <h1>WiFi Scanner</h1>
+      <div class="small" style="margin-bottom:6px">User guide</div>
+      <p>Shows each Wi‑Fi access point's signal, by room name, on your iPhone — plus nearby Bluetooth devices. Finds weak coverage and crowded channels (not internet speed).</p>
+      <ol>
+        <li>Power the scanner (either USB‑C port).</li>
+        <li>Scan the QR code → opens in <b>Bluefy</b> (free App Store app; Safari/Chrome can't use Bluetooth).</li>
+        <li>Tap <b>Connect</b> → pick the scanner.</li>
+      </ol>
+      <p class="small">Charles Smart · Dec 2026 · firmware 1.6 / page v19</p>
+    </div>
+    <div style="flex:1;text-align:center;padding-top:2pt">
+      <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAATYAAAE2AQAAAADDx4MEAAACUklEQVR4Xu1aQY6DMAwcF6Q90h/Rp8OP2mMlUFZjO4FqywoJmtVKngMqASU0E3vsOJKwB/Nlz1sA4r332DsvSEPuIKV7k9CnlLytm/KjbtrbX7x3mI+ODKQJegHQJJCKNPCiGIKPLXxi/c0icgUwSksCnqKWIjd+wygi4Ye28Qk+CuigSIqIMnNffcZHx/2r//sfxjX96CaYzWQEH8d0Ye/8tS4YmAE8eAdA0AFJ23qPv/b2F+8d5u0hBKlQf3WdJQ2YBeMV9FwiVJKY58PzvA8WQXkY5ZEWeo207Nbago9afFArFBbv9nf+skxk9SD4qMUHw6jEJESpUDmxfLDc0pEFH7X4sHyQVNAgnIqX9DD81TbOXqdmGmmgVRBLvLsyl9CPTZzPB7XC9ktICnqVDraZD3NLOXvc6G8DWc9VNbh1pb9IhUNvg496+sHQyi4LC+bDtM02GmM919Jz26YqvknDX26aWHpo7iv4qGcfHu9qAliywFIJyU/DPmrZh3kpdVAl0io5YuYo+KjMhyWAGlr5yB7+evQV9lHPPrJg6FaJZiKq4mYuZj3BR0U+PLZdMhHFUlgPPa+aD672d7Oe2xkHsw8T+vBX1fxVHmg5X/LzUEPwUYmPSy5zeCkKAOtR3ZO/PF2PelRNf5U9kgu4QfevzGmFv/oNZ/txr5gbHu2E8Walc/HSudfUzx43+nuPFz4MzSToppak+NN+iPOi9fRDSx9aj7Ki1JPnGZqEUb6sHMJPifVcP74qRVuPtErNMPZ3N3H2OpU43/4WZ8/z3v6+Abgx31GSzMePAAAAAElFTkSuQmCC" style="width:120px;height:120px;background:#fff;padding:4px;border-radius:6px">
+      <div class="small" style="margin-top:2pt"><b>Scan to open</b><br>clunkerator.github.io/wifiscan</div>
+    </div>
+  </div>
+  
+</section>
+
+
+<section>
+  <h2>Basics</h2>
+  <p>The scanner listens to Wi‑Fi and sends what it hears to your phone over Bluetooth; it never joins your network. Its open end is the antenna — hold it by the other end. Power: power bank, charger or the iPhone. One phone at a time; Mac/PC works in Chrome or Edge.</p>
+  <h2>Controls</h2>
+  <table>
+    <tr><td>Connect</td><td>Connect / disconnect (scanner name shows top left)</td></tr>
+    <tr><td>Speaker</td><td>Clicks for the focused item: faster = stronger</td></tr>
+    <tr><td>Gear ⚙</td><td>Setup: profiles, rename, backup, About</td></tr>
+    <tr><td>Wi‑Fi | BLE</td><td>What the scanner listens to</td></tr>
+    <tr><td>Both / 2.4 / 5</td><td>Wi‑Fi band; one band updates faster</td></tr>
+    <tr><td>Full / Fast</td><td>Fast = only your channels (full scan every 30 s)</td></tr>
+    <tr><td>My / All networks</td><td>Your networks only, or everything nearby</td></tr>
+  </table>
+  
+</section>
+
+
+<section>
+  <h2>What you see</h2>
+  <p><b>Focus card:</b> the AP you're tracking — signal per band, big dBm number, trend arrow (↑ stronger, ↓ weaker), history line, channel verdict. Tap any AP to focus on it.</p>
+  <p><b>Plot / Table / Channels:</b> signal history per AP · per‑band signal and channel · who shares each channel. <b>SSID list:</b> networks the focused AP broadcasts. <b>Unmapped:</b> networks with no room name — tap to focus.</p>
+  <h2>Reading the signal</h2>
+  <table>
+    <tr><td style="color:#1a8f4c">&gt; −65 dBm</td><td>Good for everything, incl. smart‑home devices</td></tr>
+    <tr><td style="color:#c07800">−65 to −75</td><td>Phones fine; cheap smart plugs may struggle</td></tr>
+    <tr><td style="color:#c0392b">&lt; −75 dBm</td><td>Weak — move or add an AP</td></tr>
+  </table>
+  <p>The scanner reads like a cheap smart‑home gadget: if it's usable here, phones will be fine. <b>Scanner light:</b> same colours; blue = none of your APs heard; purple = Files mode.</p>
+  
+</section>
+
+
+<section>
+  <h2>Doing a survey</h2>
+  <ul>
+    <li>Walk room to room at chest height, antenna end up; pause a couple of seconds per spot (readings jump ±2–3 dB). Use <b>Fast</b>.</li>
+    <li>Coverage edge: focus on an AP, turn on the speaker — clicks slow as signal fades.</li>
+    <li>2.4 GHz reaches further; 5 GHz is faster up close. Most smart‑home devices are 2.4 GHz only.</li>
+  </ul>
+  <h2>Set up a new location (profile)</h2>
+  <ol>
+    <li>Connect; choose <b>All networks</b>; ⚙ → <b>New</b>.</li>
+    <li>Stand by an AP; tap the strongest <b>Unmapped</b> entry.</li>
+    <li><b>Name this AP…</b> → type a room → <b>Add</b>. Repeat per AP.</li>
+    <li>Type a profile name (e.g. VT) → <b>Save to board</b>.</li>
+  </ol>
+  <p class="small">A saved name replaces any profile of the same name.</p>
+  
+</section>
+
+
+<section>
+  <h2>Setup panel (⚙)</h2>
+  <table>
+    <tr><td>Load</td><td>Use the chosen profile (kept after power‑off)</td></tr>
+    <tr><td>New / Delete</td><td>Start an empty profile / delete chosen (tap twice)</td></tr>
+    <tr><td>Add</td><td>Add the typed AP or BLE device and its name</td></tr>
+    <tr><td>Save to board</td><td>Save all lists and make the profile active</td></tr>
+    <tr><td>Export all</td><td>Then <b>Share file</b>: every profile to one text file</td></tr>
+    <tr><td>Import…</td><td>Load such a file (same names replaced)</td></tr>
+    <tr><td>Rename</td><td>New device name; it restarts — reconnect</td></tr>
+    <tr><td>Files mode</td><td>Backup of page + source: tap twice, light turns purple, join Wi‑Fi <b>WiFiScan‑Files</b>, open <code>192.168.4.1</code>; RST to resume</td></tr>
+  </table>
+  <p><b>By hand:</b> one line each — APs <code>pattern | name</code>, SSIDs, BLE <code>address | name</code>. Delete a line + Save to remove. <code>??</code> matches anything: <code>??:A7:F1:FC:9B:?? | Hallway</code>.</p>
+  
+</section>
+
+
+<section>
+  <h2>Channels view</h2>
+  <p>Rates the focused AP's channel <b>clear</b>, <b>moderate</b> or <b>busy</b>, and may suggest <b>try ch …</b>. Charts: 2.4 GHz (ch 1–13) and 5 GHz (36–165); each transmitter is a hump as wide as its channel and as tall as its signal.</p>
+  <p class="dots"><span style="background:#4da3ff"></span>focused AP &nbsp;<span style="background:#2ecc71"></span>your other APs &nbsp;<span style="background:#999"></span>neighbours</p>
+  <p>Humps overlapping the blue one compete for airtime — your own APs too. An AP with several networks counts once.</p>
+  <p><b>Fixing it:</b> change channels in the network's controller (e.g. Omada). On 2.4 GHz only 1, 6 and 11 don't overlap: spread neighbouring APs across them.</p>
+  <p class="small">Shows who is on a channel and how loud, not how busy. Neighbours stay 60 s after last heard. Offline: after one visit Bluefy keeps a copy of the page and opens it without internet.</p>
+  
+</section>
+
+
+<section>
+  <h2>BLE mode — Bluetooth devices</h2>
+  <p>Tap <b>BLE</b>: Wi‑Fi scanning pauses and nearby Bluetooth Low Energy devices are listed, updating every second. Tap <b>Wi‑Fi</b> to go back. Each row: name, type (Govee, Xiaomi, Tile…), address, dBm, last heard (grey = 10 s+).</p>
+  <table>
+    <tr><td>All / My devices</td><td>Everything, or only named devices</td></tr>
+    <tr><td>Hide phones/PCs</td><td>Hides unnamed Apple, Google, Microsoft, Samsung (default on)</td></tr>
+    <tr><td>&gt; −80 …</td><td>Hide weaker devices</td></tr>
+  </table>
+  <p><b>Find:</b> tap a device, turn on the speaker and walk — clicks speed up as you get closer; the scanner light follows it.</p>
+  <p><b>Name:</b> <b>Name this device…</b> → name → <b>Add</b> → <b>Save to board</b>.</p>
+  <p class="small">Devices connected to a hub or app often stop advertising. Classic Bluetooth (older speakers, headsets) isn't detected.</p>
+  
+</section>
+
+
+<section>
+  <h2>Troubleshooting</h2>
+  <table>
+    <tr><td>"Can't use Bluetooth"</td><td>You're in Safari/Chrome — tap <b>Open in Bluefy</b></td></tr>
+    <tr><td>Scanner not listed</td><td>Connected elsewhere — disconnect there; check power; press RST; toggle iPhone Bluetooth</td></tr>
+    <tr><td>Nothing listed</td><td>Wait one scan (6 s); new place → All networks or set up a profile</td></tr>
+    <tr><td>APs "Unmapped"</td><td>Tap → Name this AP → Add → Save</td></tr>
+    <tr><td>Slow updates</td><td>Fast mode, or a single band</td></tr>
+    <tr><td>Old page / old name</td><td>Reopen Bluefy; toggle Bluetooth</td></tr>
+    <tr><td>Light blue</td><td>Wrong profile, or out of range</td></tr>
+    <tr><td>Light purple</td><td>Files mode — press RST</td></tr>
+    <tr><td>Drops out</td><td>Phone slept or out of range — Connect</td></tr>
+  </table>
+  <p class="small">Profiles and settings survive power‑off and updates. ⚙ → About shows versions.</p>
+  
+</section>
+
+<p class="small" style="text-align:center"><a href="WiFiScanner-pocket-guide-1sheet-PRINT.pdf">Printable pocket guide (PDF, one letter sheet)</a></p>
+</main></body></html>
